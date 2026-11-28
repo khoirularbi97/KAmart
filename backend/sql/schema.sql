@@ -162,3 +162,13 @@ CREATE TABLE IF NOT EXISTS routine_done (
 
 -- Ulasan pembeli (bintang 1-5, pilihan cepat, saran) disimpan di pesanannya; hanya dilihat admin.
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS review JSONB;
+
+-- Riwayat Asisten AI (jawaban disimpan supaya bisa dibaca ulang; dipakai juga untuk batas harian).
+CREATE TABLE IF NOT EXISTS ai_log (
+  id SERIAL PRIMARY KEY,
+  at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  mode TEXT NOT NULL DEFAULT 'bebas',
+  question TEXT NOT NULL DEFAULT '',
+  answer TEXT NOT NULL,
+  model TEXT NOT NULL DEFAULT ''
+);

@@ -9,6 +9,7 @@ const storage = require('./storage');
 const midtrans = require('./midtrans');
 const master = require('./master');
 const promo = require('./promo');
+const ai = require('./ai');
 const hpp = require('./hpp');
 
 const PORT = Number(process.env.PORT || 3000);
@@ -765,6 +766,34 @@ admin.get('/panduan', (req, res) => {
   });
 });
 
+/* ---------- Asisten AI ---------- */
+const AI_MODES = { keuangan: 'Analisa keuangan toko', penjualan: 'Langkah menaikkan penjualan', pemasaran: 'Ide promo dan pemasaran', stok: 'Evaluasi stok dan produk', strategi: 'Strategi 3 bulan ke depan', bebas: 'Pertanyaan bebas' };
+const aiUsedToday = async () => (await db.query("SELECT count(*)::int AS n FROM ai_log WHERE (at AT TIME ZONE 'Asia/Jakarta')::date = (now() AT TIME ZONE 'Asia/Jakarta')::date")).rows[0].n;
+admin.get('/ai', ah(async (req, res) => {
+  const c = ai.config();
+  const h = await db.query('SELECT id, at, mode, question, answer, model FROM ai_log ORDER BY at DESC LIMIT 20');
+  res.json({ enabled: c.enabled, provider: c.provider, label: c.label || '', model: c.model || '', limit: c.limit, used: await aiUsedToday(), history: h.rows });
+}));
+admin.post('/ai', ah(async (req, res) => {
+  const b = req.body || {};
+  const mode = AI_MODES[b.mode] ? b.mode : 'bebas';
+  const question = str(b.question, 500);
+  const snapshot = typeof b.snapshot === 'string' ? b.snapshot.slice(0, 16000) : '';
+  if (!snapshot) throw bad('Data ringkasan toko kosong.');
+  if (mode === 'bebas' && !question) throw bad('Tulis pertanyaannya dulu.');
+  const c = ai.config();
+  if (c.enabled && await aiUsedToday() >= c.limit) throw bad('Batas ' + c.limit + ' pertanyaan AI hari ini sudah tercapai. Coba lagi besok.');
+  const user = 'Tugas: ' + AI_MODES[mode] + (question ? '\nPertanyaan pemilik toko: ' + question : '') + '\n\nDATA TOKO:\n' + snapshot;
+  const r = await ai.ask(ai.SYSTEM, user);
+  const ins = await db.query('INSERT INTO ai_log (mode, question, answer, model) VALUES ($1, $2, $3, $4) RETURNING id, at, mode, question, answer, model',
+    [mode, question, r.text, r.label + ' · ' + r.model]);
+  res.json({ item: ins.rows[0], used: await aiUsedToday(), limit: c.limit });
+}));
+admin.delete('/ai/:id', ah(async (req, res) => {
+  await db.query('DELETE FROM ai_log WHERE id = $1', [parseInt(req.params.id, 10) || 0]);
+  res.json({ ok: true });
+}));
+
 admin.put('/rutin', ah(async (req, res) => {
   const k = str((req.body || {}).k, 80);
   if (!/^[HWMQY]:[\w-]+\|[\w-]+$/.test(k)) throw bad('Data tidak valid.');
@@ -1068,7 +1097,7 @@ app.use((err, req, res, next) => {
   if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Format data tidak valid.' });
   const status = err.status || 500;
   if (status >= 500) console.error(err);
-  res.status(status).json({ error: status >= 500 ? 'Terjadi kesalahan di server.' : err.message });
+  res.status(status).json({ error: status >= 500 && !err.expose ? 'Terjadi kesalahan di server.' : err.message });
 });
 
 (async () => {

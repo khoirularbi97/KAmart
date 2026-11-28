@@ -20,10 +20,11 @@ const VIEWS=[
   {id:'promo',t:'Promo',g:'Admin',ic:'money'},
   {id:'rekap',t:'Rekap',g:'Admin',ic:'chart'},
   {id:'rutin',t:'Rutinitas',g:'Admin',ic:'check'},
+  {id:'asisten',t:'Asisten AI',g:'Admin',ic:'spark'},
   {id:'master',t:'Kelola Master',g:'Admin',ic:'box'}
 ];
 const IC={
-  rapat:'M4 5h16M4 9.5h16M4 14h16M4 18.5h16',doc:'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6',grid:'M4 4h16v16H4zM4 10h16M4 15h16M10 4v16',
+  rapat:'M4 5h16M4 9.5h16M4 14h16M4 18.5h16',spark:'M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 15.5l.8 1.7 1.7.8-1.7.8-.8 1.7-.8-1.7-1.7-.8 1.7-.8z',up:'M4 17l6-6 4 4 6-7M14 8h6v6',doc:'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6',grid:'M4 4h16v16H4zM4 10h16M4 15h16M10 4v16',
   shop:'M4 7h16l-1.5 12h-13zM8 7a4 4 0 0 1 8 0',home:'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z',
   inbox:'M3 13h5l1 3h6l1-3h5M5 5h14l2 8v6H3v-6z',pos:'M4 4h16v16H4zM8 9h8M8 13h3M8 17h3M14 13h2M14 17h2',
   box:'M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8',down:'M12 3v12M7 10l5 5 5-5M4 21h16',
@@ -330,11 +331,11 @@ function renderShell(){
   const v=VIEWS.find(x=>x.id===S.view);
   document.getElementById('mbar').innerHTML='<span style="display:flex;align-items:center;gap:8px"><img src="logo.png" alt="" width="34" height="34" style="border-radius:50%"><b>KAmart</b></span><span style="font-size:12px;color:#EDE7FF">'+v.g+' · '+v.t+'</span>';
   const nNew=valid().filter(o=>o.stage===0).length;
-  const subs={rutin:'Checklist harian sampai tahunan dan pengingat otomatis',promo:'Harga coret, beli X, minimal belanja, dan voucher',riwayat:'Semua pesanan online & kasir, bisa dicari dan diekspor',master:'Kategori, pembayaran, waktu ambil, dan lainnya',tentang:'Tentang KAmart',syarat:'Aturan berbelanja',refund:'Pembatalan dan pengembalian dana',privasi:'Perlindungan data pembeli',toko:'Pesan sekarang, ambil saat istirahat',dashboard:salam()+', Arbi',pesanan:'Alur pesanan dari Baru sampai Selesai',kasir:'Transaksi langsung di tempat',produk:'Harga, margin, dan sisa stok',stok:'Catat belanja dan stok opname',kasbon:'Kasbon dan pesanan yang belum dibayar',rekap:'Ringkasan per bulan'};
+  const subs={asisten:'Temuan otomatis dan saran AI dari data tokomu',rutin:'Checklist harian sampai tahunan dan pengingat otomatis',promo:'Harga coret, beli X, minimal belanja, dan voucher',riwayat:'Semua pesanan online & kasir, bisa dicari dan diekspor',master:'Kategori, pembayaran, waktu ambil, dan lainnya',tentang:'Tentang KAmart',syarat:'Aturan berbelanja',refund:'Pembatalan dan pengembalian dana',privasi:'Perlindungan data pembeli',toko:'Pesan sekarang, ambil saat istirahat',dashboard:salam()+', Arbi',pesanan:'Alur pesanan dari Baru sampai Selesai',kasir:'Transaksi langsung di tempat',produk:'Harga, margin, dan sisa stok',stok:'Catat belanja dan stok opname',kasbon:'Kasbon dan pesanan yang belum dibayar',rekap:'Ringkasan per bulan'};
   document.getElementById('top').innerHTML='<div><h1>'+v.t+'</h1><div class="sub">'+subs[v.id]+'</div></div>'+
     '<div class="tbtns">'+(v.g==='Admin'?layoutSwitch()+'<button class="btn2" data-act="refresh" aria-label="Muat ulang data"'+(S.refreshing?' disabled':'')+'>'+(S.refreshing?'Memuat…':'↻ Muat ulang')+'</button>':'')+(v.g==='Admin'?'<button class="cbtn'+(unseenOrders().length?' ring-on':'')+'" data-go="pesanan" aria-label="Pesanan baru: '+nNew+'">'+ic('bell')+(nNew?'<em>'+nNew+'</em>':'')+'</button>':'')+
     (v.g==='Admin'&&isAuthed()?'<button class="btn2" data-act="xopen">'+ic('down',16)+'Export</button>':'')+'<button class="btn2" data-go="'+(v.g==='Admin'?'toko':'dashboard')+'">'+(v.g==='Admin'?'Lihat toko':'Masuk admin')+'</button>'+(v.g==='Admin'?'<button class="btn2" data-act="logout">Keluar</button>':'')+'</div>';
-  const pillIds=v.g==='Admin'?['dashboard','pesanan','riwayat','kasir','produk','promo','stok','kasbon','rekap','rutin','master']:['toko'];
+  const pillIds=v.g==='Admin'?['dashboard','pesanan','riwayat','kasir','produk','promo','stok','kasbon','rekap','asisten','rutin','master']:['toko'];
   const pillEl=document.getElementById('pill'),oldTr=pillEl.querySelector('.track'),oldX=oldTr?oldTr.scrollLeft:0;
   pillEl.innerHTML='<div class="track">'+pillIds.map(id=>{const x=VIEWS.find(y=>y.id===id),b=badgeFor(id);return '<button class="pb'+(S.view===id?' on':'')+'" data-go="'+id+'">'+x.t+(b?'<em>'+b+'</em>':'')+'</button>'}).join('')+
     (v.g==='Admin'?'':'<button class="pb" data-go="dashboard">Admin</button>')+'</div>'+
@@ -1156,7 +1157,7 @@ async function doLogin(){const L=S.lg;S.busy=true;L.err='';render();
   try{const r=await api('POST','/api/auth/login',{username:L.user.trim(),password:L.pass});S.token=r.token;ls.set('token',r.token);S.lg={user:'',pass:'',err:''};S.busy=false;toast('Selamat datang!');await loadAdmin()}
   catch(e){L.err=e.message;L.pass='';S.busy=false;render()}}
 
-const RENDER={rutin:vRutin,promo:vPromo,riwayat:vRiwayat,master:vMaster,tentang:vTentang,syarat:vSyarat,refund:vRefund,privasi:vPrivasi,toko:vToko,keranjang:vKeranjang,pesananku:vPesananku,akun:vAkun,dashboard:vDashboard,pesanan:vPesanan,kasir:vKasir,produk:vProduk,stok:vStok,kasbon:vKasbon,rekap:vRekap};
+const RENDER={rutin:vRutin,asisten:vAsisten,promo:vPromo,riwayat:vRiwayat,master:vMaster,tentang:vTentang,syarat:vSyarat,refund:vRefund,privasi:vPrivasi,toko:vToko,keranjang:vKeranjang,pesananku:vPesananku,akun:vAkun,dashboard:vDashboard,pesanan:vPesanan,kasir:vKasir,produk:vProduk,stok:vStok,kasbon:vKasbon,rekap:vRekap};
 function render(){
   // Saat pembeli mengetik saran ulasan, jangan gambar ulang halaman (di HP keyboard akan tertutup); gambar ulang setelah selesai mengetik.
   {const ae=document.activeElement;if(ae&&ae.dataset&&ae.dataset.rvsaran){S.rvDefer=true;return}}
@@ -1675,6 +1676,10 @@ function exportSpec(view){
       xSheet('Waktu ambil',[['Waktu'],['Aktif'],['Utama']],m.waktu.map(w=>[w.label,yn(w.aktif),w.utama?'Ya':''])),
       xSheet('Satuan & bagian',[['Satuan'],['Bagian / line']],[...Array(Math.max(m.satuan.length,m.bagian.length))].map((_,i)=>[m.satuan[i]||'',m.bagian[i]||''])),
       xKV('Toko',[['Lokasi ambil',m.toko.lokasi,'s'],['Tutup pesanan (menit sebelum)',+m.toko.tutup||0,'n']])]}}
+  if(view==='asisten'){const hs=(S.ai&&S.ai.st&&S.ai.st.history)||[],ml=k=>(AI_MODES.find(x=>x[0]===k)||[0,'Pertanyaan bebas'])[1];
+    return{file:'asisten-'+t,title:'Asisten AI',sub:'Per '+tglJam(now),sheets:[
+      xSheet('Perlu perhatian',[['Tingkat'],['Temuan'],['Keterangan']],insights().map(i=>[LVL[i.lv][1],i.t,i.d])),
+      xSheet('Riwayat AI',[['Waktu'],['Jenis'],['Pertanyaan'],['Jawaban'],['Model']],hs.map(h=>[tglJam(new Date(h.at)),ml(h.mode),h.question||'',h.answer,h.model||'']))]}}
   return null}
 
 function xCell(c,col){const o=c&&typeof c==='object'?c:{v:c,t:col.t==='kv'?'s':col.t};return o}
@@ -1924,6 +1929,7 @@ const RUTIN=[
   {id:'opname',t:'Stok opname semua produk',d:'Hari terakhir bulan. Cetak Lembar hitung lewat Export → PDF di tab Stok opname.',go:'stok',tab:'opname'},
   {id:'arus',t:'Pastikan Arus stok di Rekap “Seimbang”',d:'Kalau ada selisih, cari penyebabnya dulu sebelum menekan “Samakan”.',go:'rekap'},
   {id:'ulasan',t:'Baca ulasan & saran pembeli',d:'Kartu Kepuasan pembeli di Dashboard. Tindak lanjuti keluhan yang paling sering.',go:'dashboard'},
+  {id:'asisten',t:'Baca temuan otomatis & minta analisa Asisten AI',d:'Halaman Asisten AI: “Perlu perhatian” dan tombol Analisa keuangan.',go:'asisten'},
   {id:'angka',t:'Pantau margin, susut %, dan selisih kas',d:'Susut idealnya di bawah 1–2% dari penjualan.',go:'rekap'},
   {id:'export',t:'Export Rekap (Excel & PDF), simpan di Google Drive',d:'Sekaligus jadi cadangan data.',go:'rekap'},
   {id:'harga',t:'Tinjau harga jual vs modal rata-rata',d:'Naikkan harga produk yang modalnya naik.',go:'produk'},
@@ -1990,6 +1996,93 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-pgn]');if(
   st.p=+to;render();const bar=document.querySelector('[data-pgn^="'+k+'|"]');const box=bar&&bar.closest('.card');if(box&&box.getBoundingClientRect().top<0)box.scrollIntoView({block:'start'})});
 document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset||!t.dataset.pgs)return;const k=t.dataset.pgs,st=S.pg&&S.pg[k];if(!st)return;
   const first=(st.p-1)*st.n;st.n=+t.value;st.p=Math.floor(first/st.n)+1;try{ls.set('pgn:'+k,st.n)}catch(e){}render()});
+/* ---------- Asisten AI & insight otomatis ---------- */
+const AI_MODES=[['keuangan','Analisa keuangan','chart'],['penjualan','Naikkan penjualan','up'],['pemasaran','Ide promo & pemasaran','money'],['stok','Stok & produk','box'],['strategi','Strategi 3 bulan','spark']];
+const pctTxt=(a,b)=>b?Math.round((a-b)/b*100):null;
+// Ringkasan angka 30 hari terakhir (sama dengan Dashboard) + per produk. Nama pembeli tidak dipakai.
+function bizData(){
+  const now=Date.now(),D=864e5,t=perfTot(perfData('30')),tp=perfTot(perfData('30',1));
+  const os=valid().filter(o=>o.stage!==-1),o30=os.filter(o=>now-new Date(o.createdAt)<30*D);
+  const per={};(S.products||[]).forEach(p=>{per[p.kode]={p,q30:0,om30:0,un30:0,last:0}});
+  os.forEach(o=>{const tm=+new Date(o.createdAt);(o.items||[]).forEach(i=>{const r=per[i.kode];if(!r)return;if(tm>r.last)r.last=tm;if(now-tm<30*D){r.q30+=+i.qty||0;r.om30+=(+i.price||0)*(+i.qty||0);r.un30+=((+i.price||0)-(+i.modal||0))*(+i.qty||0)}})});
+  const lastIn={};(S.stockin||[]).forEach(x=>{const tm=+new Date(x.date);if(!lastIn[x.kode]||tm>lastIn[x.kode])lastIn[x.kode]=tm});
+  const rows=Object.values(per).map(r=>{const st=stockOf(r.p.kode),j=+r.p.jual||0,m=+r.p.modal||0;return Object.assign(r,{st,j,m,mg:j?Math.round((j-m)/j*100):0,idle:r.last?Math.floor((now-r.last)/D):(lastIn[r.p.kode]?Math.floor((now-lastIn[r.p.kode])/D):null),cover:r.q30?st/(r.q30/30):null})});
+  const hrs=Array(24).fill(0),wd=Array(7).fill(0);o30.forEach(o=>{const d=new Date(o.createdAt);hrs[d.getHours()]+=+o.total||0;wd[d.getDay()]+=+o.total||0});
+  const ch={online:o30.filter(o=>o.source==='online'),kasir:o30.filter(o=>o.source!=='online')};
+  const pay={};o30.forEach(o=>{const g=bayarGrp(o);pay[g]=(pay[g]||0)+(+o.total||0)});
+  const kb=os.filter(o=>!o.paid&&o.stage>=0),kbOld=kb.filter(o=>now-new Date(o.createdAt)>30*D);
+  const rv=ulasanList(30),tc={};rv.forEach(o=>(o.review.tags||[]).forEach(x=>tc[x]=(tc[x]||0)+1));
+  const months=perfData('12').map(b=>({l:b.long||b.l,omzet:b.kasir.omzet+b.online.omzet,untung:b.kasir.untung+b.online.untung}));
+  return{t,tp,rows,hrs,wd,ch,pay,kb,kbOld,rv,tc,months,o30}}
+function insights(B){B=B||bizData();const out=[],add=(lv,t,d,go)=>out.push({lv,t,d,go});const{t,tp,rows}=B;
+  const dOm=pctTxt(t.omzet,tp.omzet);
+  if(dOm!=null&&tp.omzet>0&&Math.abs(dOm)>=15)add(dOm<0?'bad':'ok','Omzet 30 hari '+(dOm<0?'turun ':'naik ')+Math.abs(dOm)+'%',rp(t.omzet)+' dibanding '+rp(tp.omzet)+' di 30 hari sebelumnya.','dashboard');
+  rows.filter(r=>r.j&&r.j<=r.m&&r.p.online!==false).forEach(r=>add('bad',r.p.name+': harga jual tidak di atas modal','Jual '+rp(r.j)+', modal rata-rata '+rp(r.m)+'. Setiap terjual, toko rugi.','produk'));
+  rows.filter(r=>r.q30>0&&r.j>r.m&&r.mg<10).sort((a,b)=>b.q30-a.q30).slice(0,3).forEach(r=>add('warn',r.p.name+': margin hanya '+r.mg+'%','Laku '+r.q30+' dalam 30 hari. Naik '+rp(Math.ceil(r.j*0.05/500)*500)+' menambah untung sekitar '+rp(Math.ceil(r.j*0.05/500)*500*r.q30)+' per bulan.','produk'));
+  rows.filter(r=>r.st>0&&r.cover!=null&&r.cover<3&&r.q30>=5).sort((a,b)=>a.cover-b.cover).slice(0,4).forEach(r=>add('warn',r.p.name+': stok cukup ±'+Math.max(0,Math.floor(r.cover))+' hari','Sisa '+r.st+', laku rata-rata '+(r.q30/30).toFixed(1).replace('.',',')+' per hari. Masukkan ke daftar belanja.','stok'));
+  rows.filter(r=>r.st<=0&&r.q30>0).slice(0,3).forEach(r=>add('bad',r.p.name+' habis padahal laku','Terjual '+r.q30+' dalam 30 hari. Setiap hari kosong = penjualan hilang.','stok'));
+  const mati=rows.filter(r=>r.st>0&&r.idle!=null&&r.idle>=21).sort((a,b)=>b.st*b.m-a.st*a.m);
+  if(mati.length)add('warn',mati.length+' produk tidak laku ≥21 hari','Modal tertahan '+rp(sum(mati,r=>r.st*r.m))+': '+mati.slice(0,4).map(r=>r.p.name+' ('+r.idle+' hari)').join(', ')+'. Coba flash sale atau bundling.','promo');
+  if(t.kas<0)add('bad','Selisih kas kurang '+rp(-t.kas)+' (30 hari)','Uang di laci lebih sedikit dari catatan. Cek Riwayat tutup kasir.','kasir');
+  if(t.omzet&&t.opname>t.omzet*0.02)add('warn','Susut opname '+Math.round(t.opname/t.omzet*100)+'% dari penjualan','Barang hilang/rusak senilai '+rp(t.opname)+'. Idealnya di bawah 1–2%.','stok');
+  if(B.kbOld.length)add('warn',B.kbOld.length+' tagihan belum dibayar >30 hari','Total '+rp(sum(B.kbOld,o=>+o.total||0))+'. Tagih mulai dari yang paling lama.','kasbon');
+  if(B.rv.length){const avg=sum(B.rv,o=>+o.review.bintang||0)/B.rv.length,k=ULASAN_TAGS.kurang.map(x=>[x,B.tc[x]||0]).filter(x=>x[1]).sort((a,b)=>b[1]-a[1])[0];
+    if(avg<4||k)add(avg<4?'warn':'info','Ulasan rata-rata '+avg.toFixed(1).replace('.',',')+'★ ('+B.rv.length+' ulasan)',k?'Keluhan terbanyak: '+k[0]+' ('+k[1]+'×).':'Belum ada keluhan dominan.','dashboard')}
+  const om=t.omzet||0,onl=sum(B.ch.online,o=>+o.total||0);
+  if(om>0&&onl/om<0.2)add('info','Pesanan online baru '+Math.round(onl/om*100)+'% dari omzet','Bagikan poster promo dan link toko ke grup WA karyawan supaya lebih banyak yang pesan dulu.','promo');
+  const hMax=B.hrs.indexOf(Math.max(...B.hrs));if(B.hrs[hMax]>0)add('info','Jam paling ramai: '+String(hMax).padStart(2,'0')+'.00–'+String(hMax+1).padStart(2,'0')+'.00','Waktu yang cocok untuk flash sale atau memastikan stok laris tersedia.','promo');
+  return out}
+function bizSnapshot(){const B=bizData(),{t,tp}=B,f=n=>rp(Math.round(n||0)),pc=(a,b)=>{const p=pctTxt(a,b);return p==null?'':' ('+(p>=0?'+':'')+p+'% vs 30 hari sebelumnya)'};
+  const L=[];L.push('Tanggal: '+tglPanjang(ymd(new Date()))+'. Lokasi ambil: '+(M().toko.lokasi||'-')+'. Jam ambil: '+slots().join(', ')+'.');
+  L.push('','# 30 HARI TERAKHIR');
+  L.push('Omzet '+f(t.omzet)+pc(t.omzet,tp.omzet)+'; transaksi '+t.trx+pc(t.trx,tp.trx)+'; rata-rata belanja '+f(t.trx?t.omzet/t.trx:0));
+  L.push('Untung kotor '+f(t.untung)+' (margin '+(t.omzet?Math.round(t.untung/t.omzet*100):0)+'%); pengeluaran operasional '+f(t.peng)+'; susut opname '+f(t.opname)+'; selisih kas '+f(t.kas)+'; untung bersih '+f(t.bersih)+pc(t.bersih,tp.bersih));
+  const onl=sum(B.ch.online,o=>+o.total||0),ks=sum(B.ch.kasir,o=>+o.total||0);
+  L.push('Online '+B.ch.online.length+' pesanan '+f(onl)+'; kasir '+B.ch.kasir.length+' transaksi '+f(ks));
+  L.push('Pembayaran: '+BAYAR_GRP.filter(g=>B.pay[g[0]]).map(g=>g[1]+' '+f(B.pay[g[0]])).join(', '));
+  const hr=B.hrs.map((v,h)=>[h,v]).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]).slice(0,4).map(x=>String(x[0]).padStart(2,'0')+'.00 '+f(x[1]));L.push('Jam teramai (omzet): '+(hr.join('; ')||'-'));
+  const hari=['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];L.push('Omzet per hari: '+B.wd.map((v,i)=>hari[i]+' '+f(v)).join(', '));
+  L.push('','# TREN BULANAN (omzet / untung kotor)');B.months.filter(m=>m.omzet).forEach(m=>L.push(m.l+': '+f(m.omzet)+' / '+f(m.untung)));
+  L.push('','# PRODUK (nama | harga jual | modal rata-rata | margin | stok | terjual 30 hari | omzet 30 hari | hari sejak terakhir laku)');
+  B.rows.slice().sort((a,b)=>b.om30-a.om30).slice(0,40).forEach(r=>L.push(r.p.name+' | '+f(r.j)+' | '+f(r.m)+' | '+r.mg+'% | '+r.st+' '+(r.p.unit||'')+' | '+r.q30+' | '+f(r.om30)+' | '+(r.idle==null?'belum pernah':r.idle+' hari')+(r.p.online===false?' | tidak dijual online':'')));
+  L.push('','# PIUTANG');L.push('Belum dibayar: '+B.kb.length+' pesanan '+f(sum(B.kb,o=>+o.total||0))+'; lebih dari 30 hari: '+B.kbOld.length+' ('+f(sum(B.kbOld,o=>+o.total||0))+')');
+  L.push('','# ULASAN 30 HARI');if(B.rv.length){L.push('Rata-rata '+(sum(B.rv,o=>+o.review.bintang||0)/B.rv.length).toFixed(1)+' dari 5, '+B.rv.length+' ulasan. Pilihan: '+(Object.entries(B.tc).sort((a,b)=>b[1]-a[1]).map(x=>x[0]+' '+x[1]+'x').join(', ')||'-'));B.rv.filter(o=>o.review.saran).slice(0,6).forEach(o=>L.push('Saran ('+o.review.bintang+'★): '+String(o.review.saran).slice(0,160)))}else L.push('Belum ada ulasan.');
+  const pr=promoList().filter(p=>promoAktif(p,new Date()));L.push('','# PROMO AKTIF');L.push(pr.length?pr.map(p=>promoDesc(p)).join('; '):'Tidak ada.');
+  L.push('','# TEMUAN OTOMATIS APLIKASI');insights(B).forEach(i=>L.push('- '+i.t+': '+i.d));
+  return L.join('\n').slice(0,15500)}
+function aiPrompt(mode,q){const m=(AI_MODES.find(x=>x[0]===mode)||[0,'Pertanyaan bebas'])[1];
+  return 'Kamu konsultan bisnis untuk KAmart, toko kelontong kecil di lingkungan pabrik. Pembeli karyawan shift yang pesan online lalu ambil saat istirahat, atau beli langsung di kasir. Modal kecil, utamakan langkah murah dan praktis. Gunakan hanya angka dari data, jangan mengarang. Jawab bahasa Indonesia sederhana, poin bernomor yang konkret, maksimal 350 kata.\n\nTugas: '+m+(q?'\nPertanyaan: '+q:'')+'\n\nDATA TOKO:\n'+bizSnapshot()}
+function mdLite(t){const lines=esc(t).split('\n');let h='',list='';const close=()=>{if(list){h+='</'+list+'>';list=''}};
+  const inl=x=>x.replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/(^|\s)\*(\S[^*]*?)\*(?=\s|$)/g,'$1<i>$2</i>').replace(/`([^`]+)`/g,'<code>$1</code>');
+  lines.forEach(l=>{let m;if((m=l.match(/^\s*#{1,4}\s+(.*)/))){close();h+='<h4>'+inl(m[1])+'</h4>'}else if((m=l.match(/^\s*[-*•]\s+(.*)/))){if(list!=='ul'){close();h+='<ul>';list='ul'}h+='<li>'+inl(m[1])+'</li>'}
+    else if((m=l.match(/^\s*\d+[.)]\s+(.*)/))){if(list!=='ol'){close();h+='<ol>';list='ol'}h+='<li>'+inl(m[1])+'</li>'}else if(!l.trim()){close()}else if(/^\s*\|/.test(l)){close();h+='<p class="aitbl">'+inl(l)+'</p>'}else{close();h+='<p>'+inl(l)+'</p>'}});close();return h}
+const LVL={bad:['ps-bad','Penting'],warn:['ps-wait','Perhatikan'],info:['ps-lav','Info'],ok:['ps-ok','Bagus']};
+async function aiStatusDoc(){return await api('GET','/api/admin/ai',null,true)}
+async function aiAskDoc(mode,question,snapshot){return await api('POST','/api/admin/ai',{mode,question,snapshot},true)}
+async function aiDelDoc(id){await api('DELETE','/api/admin/ai/'+id,null,true)}
+function aiInit(){S.ai=S.ai||{mode:'keuangan',q:'',busy:false,st:null,cur:null,open:null};if(!S.ai.st&&!S.ai.loading){S.ai.loading=true;aiStatusDoc().then(st=>{S.ai.st=st;S.ai.loading=false;render()}).catch(e=>{S.ai.st={enabled:false,err:e.message,history:[]};S.ai.loading=false;render()})}return S.ai}
+function vAsisten(){if(loading())return '<div class="card empty">Memuat data…</div>';const a=aiInit(),st=a.st,ins=insights();
+  const insCard='<div class="card"><div class="ch"><div><h3>Perlu perhatian</h3><p>Dihitung otomatis dari data 30 hari terakhir · gratis</p></div><span class="pill-s ps-lav">'+ins.length+' temuan</span></div>'+
+   (ins.length?ins.map(i=>'<div class="insr"><span class="pill-s '+LVL[i.lv][0]+'">'+LVL[i.lv][1]+'</span><span class="insx"><b>'+esc(i.t)+'</b><small>'+esc(i.d)+'</small></span>'+(i.go?'<button type="button" class="btn3 sm" data-go="'+i.go+'">Buka</button>':'')+'</div>').join('')
+    :'<div class="empty">Belum ada temuan. Data masih sedikit atau semua tampak sehat.</div>')+'</div>';
+  const stTxt=!st?'Memeriksa…':st.enabled?'<span class="pill-s ps-ok">Tersambung</span> '+esc(st.label||st.provider)+' · '+esc(st.model||'')+' · sisa '+Math.max(0,st.limit-st.used)+'/'+st.limit+' hari ini'
+    :st.demo?'<span class="pill-s ps-lav">Demo</span> Asisten AI aktif di aplikasi asli setelah API key diisi di server.':'<span class="pill-s ps-wait">Belum diatur</span> Isi <code>AI_PROVIDER</code> dan <code>AI_API_KEY</code> di file .env server, lalu restart. Sementara itu pakai “Salin untuk AI”.';
+  const ask='<div class="card stack" style="gap:12px"><div class="ch" style="margin:0"><div><h3>Tanya asisten</h3><p>'+stTxt+'</p></div></div>'+
+   '<div class="aimodes">'+AI_MODES.map(([k,t,i])=>'<button type="button" class="sg'+(a.mode===k?' on':'')+'" data-aimode="'+k+'" aria-pressed="'+(a.mode===k)+'">'+ic(i,15)+'<span>'+t+'</span></button>').join('')+'</div>'+
+   '<textarea class="in" id="ai-q" rows="2" maxlength="500" data-bind="ai.q" placeholder="'+(a.mode==='bebas'?'Tulis pertanyaan…':'Tambahan pertanyaan (opsional), mis. fokus ke produk minuman')+'" style="height:auto;padding:10px 12px;resize:vertical">'+esc(a.q)+'</textarea>'+
+   '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button type="button" class="btn" data-act="aiask"'+(a.busy||!(st&&st.enabled)?' disabled':'')+'>'+(a.busy?'Menganalisa…':ic('spark',16)+'Tanya AI')+'</button><button type="button" class="btn2" data-act="aicopy">Salin untuk AI</button><button type="button" class="btn3 sm" data-aimode="bebas">Pertanyaan bebas</button></div>'+
+   '<small style="color:var(--muted)">Yang dikirim hanya ringkasan angka toko (tanpa nama pembeli). Saran AI bisa keliru, cek dulu sebelum dijalankan.</small>'+
+   (a.cur?'<div class="aians"><div class="aihd"><b>'+esc((AI_MODES.find(x=>x[0]===a.cur.mode)||[0,'Pertanyaan'])[1])+'</b><small>'+esc(a.cur.model||'')+' · '+esc(tglJam(new Date(a.cur.at)))+'</small></div>'+(a.cur.question?'<p class="aiq">“'+esc(a.cur.question)+'”</p>':'')+mdLite(a.cur.answer)+'</div>':'')+'</div>';
+  const hist=st&&st.history&&st.history.length?'<div class="card"><div class="ch"><div><h3>Riwayat jawaban</h3><p>20 terakhir</p></div></div>'+st.history.map(h=>'<details class="aihist"'+(a.open===h.id?' open':'')+'><summary><span><b>'+esc((AI_MODES.find(x=>x[0]===h.mode)||[0,'Pertanyaan bebas'])[1])+'</b>'+(h.question?' · '+esc(String(h.question).slice(0,60)):'')+'</span><small>'+esc(tglJam(new Date(h.at)))+'</small></summary><div class="aians">'+mdLite(h.answer)+'<div style="display:flex;justify-content:flex-end"><button type="button" class="btn3 sm dang" data-aidel="'+h.id+'">Hapus</button></div></div></details>').join('')+'</div>':'';
+  return '<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr));align-items:start"><div class="stack">'+ask+hist+'</div>'+insCard+'</div>'}
+async function aiCopy(){const txt=aiPrompt(S.ai.mode,String(S.ai.q||'').trim());try{await navigator.clipboard.writeText(txt);toast('Tersalin. Tempel di Groq, Grok, Gemini, atau Claude.')}catch(e){
+  const t=document.createElement('textarea');t.value=txt;t.setAttribute('readonly','');t.style.cssText='position:fixed;top:0;left:0;opacity:0';document.body.appendChild(t);t.select();let ok=false;try{ok=document.execCommand('copy')}catch(err){}t.remove();toast(ok?'Tersalin. Tempel di aplikasi AI.':'Gagal menyalin otomatis.')}}
+document.addEventListener('click',async e=>{const t=e.target.closest('[data-aimode],[data-act="aiask"],[data-act="aicopy"],[data-aidel]');if(!t)return;const a=S.ai||aiInit();
+  if(t.dataset.aimode){a.mode=t.dataset.aimode;render();if(a.mode==='bebas'){const q=document.getElementById('ai-q');if(q)q.focus()}return}
+  if(t.dataset.act==='aicopy'){aiCopy();return}
+  if(t.dataset.aidel){const id=+t.dataset.aidel;try{await aiDelDoc(id);a.st.history=a.st.history.filter(h=>h.id!==id);if(a.cur&&a.cur.id===id)a.cur=null;render()}catch(err){toast(err.message)}return}
+  if(t.dataset.act==='aiask'){const q=String(a.q||'').trim();if(a.mode==='bebas'&&!q){toast('Tulis pertanyaannya dulu.');return}a.busy=true;render();
+    try{const r=await aiAskDoc(a.mode,q,bizSnapshot());a.cur=r.item;if(a.st){a.st.used=r.used;a.st.history=[r.item,...(a.st.history||[])].slice(0,20)}a.q=''}catch(err){toast(err.message)}a.busy=false;render()}});
 /* ---------- Flash sale (toko) ---------- */
 function cdText(ms){ms=Math.max(0,ms);const h=Math.floor(ms/36e5),m=Math.floor(ms%36e5/6e4),d=Math.floor(ms%6e4/1e3),z=n=>String(n).padStart(2,'0');return (h>=24?Math.floor(h/24)+' hari ':'')+z(h%24)+':'+z(m)+':'+z(d)}
 function flashSection(){const now=new Date(),all=promoList().filter(p=>p.tipe==='flash'&&p.aktif!==false&&p.selesai&&new Date(p.selesai)>now);

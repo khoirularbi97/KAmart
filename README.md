@@ -343,3 +343,18 @@ Daftar panjang dibagi per halaman, dengan pilihan 10 / 25 / 50 / 100 baris (diin
 - Menu **Promo → + Flash sale**: pilih produk, harga flash, **kuota unit** (0 = tanpa batas), **maks per pesanan** (0 = tanpa batas), serta waktu mulai & selesai (wajib; ada tombol cepat "1 jam", "12.00–13.00", dll.).
 - Di toko muncul bagian **⚡ Flash Sale** di atas banner, dengan hitung mundur, bar sisa kuota, dan tombol tambah ke keranjang. Flash sale yang mulai dalam 24 jam tampil sebagai "Mulai dalam…".
 - Dihitung di server (mesin promo yang sama dengan frontend): potongan masuk sebagai baris diskon `tipe: 'flash'` berisi `qty`. Kuota dikunci per transaksi supaya tidak terlampaui saat banyak yang pesan bersamaan. Unit di atas kuota/batas dihitung harga normal. Pesanan batal mengembalikan kuota. Berlaku juga di kasir.
+
+## Asisten AI
+Halaman **Asisten AI** (admin) berisi:
+- **Perlu perhatian** — temuan otomatis dari data 30 hari terakhir (gratis, tanpa AI): omzet naik/turun, margin rendah, harga di bawah modal, stok laris yang hampir habis, produk tidak laku ≥21 hari, selisih kas, susut opname, tagihan lama, keluhan ulasan, porsi online, jam teramai.
+- **Tanya asisten** — tombol cepat (Analisa keuangan, Naikkan penjualan, Ide promo & pemasaran, Stok & produk, Strategi 3 bulan) dan pertanyaan bebas. Aplikasi menyusun ringkasan angka toko (tanpa nama pembeli) dan server meneruskannya ke penyedia AI. Jawaban tersimpan di tabel `ai_log` (riwayat 20 terakhir, bisa dihapus).
+- **Salin untuk AI** — menyalin ringkasan + pertanyaan ke clipboard untuk ditempel di aplikasi AI gratis mana pun (Groq, Grok, Gemini, Claude). Berfungsi walau API belum diatur.
+
+Pengaturan di `.env` server (key jangan pernah di-commit):
+```
+AI_PROVIDER=groq          # groq | gemini | grok | claude
+AI_API_KEY=...            # Groq: buat di console.groq.com (tier gratis ada batas pemakaian)
+# AI_MODEL=               # opsional, default groq: openai/gpt-oss-120b
+AI_DAILY_LIMIT=30         # batas pertanyaan per hari
+```
+Endpoint: `GET /api/admin/ai` (status + riwayat), `POST /api/admin/ai` `{mode, question, snapshot}`, `DELETE /api/admin/ai/:id`.
