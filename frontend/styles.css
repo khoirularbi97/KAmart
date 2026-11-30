@@ -366,6 +366,8 @@ td{padding:10px 8px;border-top:1px solid var(--line);vertical-align:middle}
 .pill .track{min-width:0;flex:1 1 auto}
 .pill-s{max-width:100%;white-space:normal;overflow-wrap:anywhere}
 .ttq{display:grid;grid-template-columns:repeat(auto-fit,minmax(56px,1fr));gap:6px}.ttq .sg{justify-content:center;padding:0 6px;min-width:0}
+.tttab{width:100%;border-collapse:collapse;font-size:14px;min-width:0}.tttab th,.tttab td{padding-left:0;padding-right:0;border-top:0}.tttab th{font-size:11.5px;color:var(--muted);font-weight:700;text-align:left;padding:6px 0;border-bottom:1px solid #EDE4EF}.tttab td{padding:9px 0;border-bottom:1px dashed #EDE4EF}.tttab tr:last-child td{border-bottom:0}
+.ttnote{margin:10px 0 0;padding-left:18px;font-size:12.5px;color:var(--muted);display:flex;flex-direction:column;gap:4px}.ttnote b{color:var(--ink)}
 /* Tampilan ringkas (admin) */
 .laysep{width:1px;align-self:stretch;margin:4px 2px;background:#E6DAE8}
 .compact{padding-block:10px}

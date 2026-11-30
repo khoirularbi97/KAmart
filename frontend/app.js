@@ -2051,6 +2051,16 @@ async function tunaiCreateDoc(b,source){if(source==='online'){const r=await api(
 async function tunaiPatchDoc(x,body){await api('PATCH','/api/admin/tunai/'+encodeURIComponent(x.id),body,true);await loadAdmin()}
 function myTunai(){return S.myTunai||[]}
 function ttForm(){return S.ttf=S.ttf||{jenis:'tarik',nominal:'',tujuan:'',bedaBank:false,slot:defSlot()}}
+// Tabel tarif yang sama dipakai di halaman pembeli dan admin.
+function ttTarifCard(admin){const cfg=M().tunai,t=(cfg.tarif||[]).slice().sort((a,b)=>a.max-b.max);let lo=10000;
+  const rows=t.map(r=>{const tx=rp(lo)+' – '+rp(r.max);lo=r.max+1000;return '<tr><td>'+tx+'</td><td class="num" style="text-align:right"><b>'+(r.fee?rp(r.fee):'Gratis')+'</b></td></tr>'}).join('');
+  return '<div class="card"><div class="ch"><div><h3>Tarif biaya jasa</h3><p>Berlaku untuk tarik dan setor tunai</p></div>'+(admin?'<button type="button" class="btn3 sm" data-ttedit="1">Ubah tarif</button>':'')+'</div>'+
+   '<table class="tttab"><thead><tr><th>Nominal</th><th style="text-align:right">Biaya</th></tr></thead><tbody>'+rows+'</tbody></table>'+
+   '<ul class="ttnote"><li>Maksimal <b>'+rp(ttMax(cfg))+'</b> per transaksi, '+rp(cfg.harian)+' per orang per hari.</li>'+
+   (cfg.biayaBeda?'<li>Setor ke bank berbeda: tambah <b>'+rp(cfg.biayaBeda)+'</b> biaya transfer.</li>':'')+
+   (cfg.gratisBelanja?'<li><b>Gratis biaya jasa</b> kalau belanja minimal '+rp(cfg.gratisBelanja)+' saat mengambil.</li>':'')+
+   '<li>Tarik: transfer nominal + biaya, terima tunai sebesar nominal.</li>'+(cfg.jam?'<li>Jam layanan: '+esc(cfg.jam)+'</li>':'')+'</ul></div>'}
+document.addEventListener('click',e=>{if(!e.target.closest('[data-ttedit]'))return;S.mtab='tunai';S.mf=null;go('master')});
 function ttSummary(f,cfg){const n=Math.round(+f.nominal||0),fee=n>=10000?feeTunai(cfg,n):null;if(!n)return '';if(fee==null)return '<div class="banner b-pink" style="font-size:13px">Maksimal '+rp(ttMax(cfg))+' per transaksi.</div>';
   const bank=f.jenis==='setor'&&f.bedaBank?cfg.biayaBeda:0;
   return '<div class="ttsum"><div class="li"><span>'+(f.jenis==='tarik'?'Uang tunai diterima':'Ditransfer ke tujuan')+'</span><b class="num">'+rp(n)+'</b></div><div class="li"><span>Biaya jasa</span><span class="num">'+rp(fee)+'</span></div>'+(bank?'<div class="li"><span>Biaya transfer beda bank</span><span class="num">'+rp(bank)+'</span></div>':'')+
@@ -2076,7 +2086,7 @@ function vTunaiku(){const cfg=M().tunai,h=shopHead('Tarik & Setor Tunai','Ambil 
    (cfg.jam?'<small style="color:var(--muted)">Jam layanan: '+esc(cfg.jam)+'</small>':'')+
    '<button class="btn" type="submit"'+(S.busy?' disabled':'')+'>'+(S.busy?'Mengirim…':'Ajukan '+(j==='tarik'?'tarik tunai':'setor tunai'))+'</button></form>';
   const list=mine.length?'<div class="card"><div class="ch"><div><h3>Pengajuan saya</h3><p>Tunjukkan kode ke admin saat mengambil</p></div></div>'+mine.slice(0,10).map(x=>'<div class="li" style="align-items:flex-start"><span style="min-width:0"><b>'+esc(x.code)+' · '+(x.jenis==='tarik'?'Tarik':'Setor')+' '+rp(x.nominal)+'</b><br><small style="color:var(--muted)">'+esc(tglJam(new Date(x.createdAt)))+' · '+esc(x.slot)+(x.status===0&&x.jenis==='tarik'?' · transfer '+rp(ttTotal(x))+(x.rekening?' ke '+esc(x.rekening):''):'')+(x.status===0&&x.jenis==='setor'?' · bawa '+rp(ttTotal(x)):'')+'</small></span><span class="pill-s '+(x.status<0?'ps-bad':x.status===2?'ps-ok':x.status===1?'ps-lav':'ps-wait')+'" style="white-space:normal;text-align:right">'+(x.status<0?'Dibatalkan':TT_TXT[x.jenis][x.status])+'</span></div>').join('')+'</div>':'';
-  return h+'<div class="stack" style="gap:12px">'+list+form+'</div>'}
+  return h+'<div class="stack" style="gap:12px">'+list+form+ttTarifCard(false)+'</div>'}
 document.addEventListener('submit',async e=>{if(e.target.id!=='ttForm')return;e.preventDefault();const f=ttForm();if(S.busy)return;
   try{ttCheck({jenis:f.jenis,nominal:f.nominal,tujuan:f.tujuan,customerName:S.co.name,rekening:f.rek},'online')}catch(err){toast(err.message);return}
   S.busy=true;render();try{const it=await tunaiCreateDoc({jenis:f.jenis,nominal:+f.nominal,tujuan:f.tujuan,bedaBank:!!f.bedaBank,slot:f.slot,rekening:f.rek||'',customerName:S.co.name.trim(),customerLine:S.co.line||''},'online');
@@ -2120,7 +2130,7 @@ function vTunaiAdmin(){if(loading())return '<div class="card empty">Memuat data�
    '<label class="ck wrap"><input type="checkbox" data-bind="tta.cek"'+(a.cek?' checked':'')+'> '+(a.jenis==='tarik'?'Transfer masuk sudah saya cek di mutasi (bukan dari screenshot)':'Uang tunai sudah diterima dan transfer sudah terkirim')+'</label>'+
    '<button class="btn" type="submit"'+(S.busy||!a.cek?' disabled':'')+'>Simpan (selesai)</button></form>';
   return '<div class="stack">'+(cfg.aktif?'':'<div class="banner b-gold" style="font-size:13px">Layanan belum tampil di toko online. Aktifkan dan isi rekening tujuan di <b>Kelola Master → Layanan tunai</b>. Catat langsung di bawah tetap bisa dipakai.</div>')+stats+
-   '<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));align-items:start"><div class="stack"><div class="card"><div class="ch"><div><h3>Perlu diproses</h3><p>'+act.length+' pengajuan</p></div></div>'+(act.length?act.map(row).join(''):'<div class="empty">Tidak ada pengajuan aktif.</div>')+'</div>'+hist+'</div>'+form+'</div>'+
+   '<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));align-items:start"><div class="stack"><div class="card"><div class="ch"><div><h3>Perlu diproses</h3><p>'+act.length+' pengajuan</p></div></div>'+(act.length?act.map(row).join(''):'<div class="empty">Tidak ada pengajuan aktif.</div>')+'</div>'+hist+'</div><div class="stack">'+form+ttTarifCard(true)+'</div></div>'+
    '<small style="color:var(--muted)">Kas layanan tunai terpisah dari laci toko: tidak dihitung di Tutup kasir dan tidak masuk omzet penjualan. Pendapatan jasa dicatat terpisah.</small></div>'}
 document.addEventListener('submit',async e=>{if(e.target.id!=='ttAdm')return;e.preventDefault();const a=ttAdm();if(S.busy||!a.cek)return;
   const body={jenis:a.jenis,customerName:String(a.nama||'').trim()||'Pembeli umum',nominal:+a.nominal,tujuan:a.tujuan,bedaBank:!!a.bedaBank,gratis:!!a.gratis,selesai:true,rekening:a.jenis==='tarik'?a.rek||'':''};
