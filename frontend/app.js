@@ -775,7 +775,8 @@ function vRiwayat(){
         (open?'<div class="rhdet">'+(o.items||[]).map(i=>'<div class="li"><span>'+i.qty+'× '+esc(i.name)+(i.bonus?' <small style="color:var(--ok);font-weight:700">bonus</small>':'')+'</span><span class="num">'+(i.bonus?'Gratis':rp((+i.qty||0)*(+i.price||0)))+'</span></div>').join('')+
           ((o.diskon||[]).length?sumRows({subtotal:o.subtotal==null?o.total:o.subtotal,diskon:o.diskon}):'')+'<div class="li" style="font-weight:700"><span>Total</span><span class="num">'+rp(o.total)+'</span></div>'+
           '<small style="color:var(--muted)">'+[o.customerLine,o.slot?'Ambil: '+o.slot:'',o.note?'Catatan: '+o.note:'',o.paidAt&&o.paid?'Dibayar '+tglJam(o.paidAt):'',st>=0?'Untung '+rp(profit(o)):''].filter(Boolean).map(esc).join(' · ')+'</small>'+
-          '<div style="display:flex;gap:6px;flex-wrap:wrap">'+(st>=0&&!o.paid?'<button class="btn3" data-paid="'+o.id+'">Tandai lunas</button>':'')+'<button class="btn3" data-rcpt="'+o.id+'">Unduh struk</button></div>'+(o.review?'<div class="banner b-lav" style="font-size:13px"><b>Ulasan:</b> <span class="rvst sm">'+starsTxt(+o.review.bintang)+'</span> '+esc([(o.review.tags||[]).join(', '),o.review.saran].filter(Boolean).join(' · '))+'</div>':'')+'</div>':'')+'</div>'}).join('')+(pg.bar?'<div style="padding-bottom:12px">'+pg.bar+'</div>':'')+'</div>'
+          '<div style="display:flex;gap:6px;flex-wrap:wrap">'+(st>=0&&!o.paid?'<button class="btn3" data-paid="'+o.id+'">Tandai lunas</button>':'')+'<button class="btn3" data-rcpt="'+o.id+'">Unduh struk</button>'+
+            (st>=0?(o.source!=='online'?'<button class="btn3" data-rhfix="'+o.id+'">Koreksi</button>':'')+'<button class="btn3 dang" data-rhbatal="'+o.id+'">Batalkan</button>':'')+'</div>'+rhFixConfirm(o)+(o.review?'<div class="banner b-lav" style="font-size:13px"><b>Ulasan:</b> <span class="rvst sm">'+starsTxt(+o.review.bintang)+'</span> '+esc([(o.review.tags||[]).join(', '),o.review.saran].filter(Boolean).join(' · '))+'</div>':'')+'</div>':'')+'</div>'}).join('')+(pg.bar?'<div style="padding-bottom:12px">'+pg.bar+'</div>':'')+'</div>'
      :'<div class="card empty">Tidak ada pesanan untuk filter ini.</div>')+
   '</div>';
 }
@@ -1382,7 +1383,7 @@ async function placeOrder(){
 async function kasirPay(){
   const k=S.k,lines=cartLines(k.cart);if(!lines.length)return;
   S.busy=true;render();
-  try{const r=await api('POST','/api/admin/orders',{customerName:k.buyer||'',pay:k.method,cashIn:+k.cash||0,voucher:vch('k').code,items:lines.map(l=>({kode:l.kode,qty:l.qty}))},true);
+  try{const r=await api('POST','/api/admin/orders',{customerName:k.buyer||'',pay:k.method,cashIn:+k.cash||0,voucher:vch('k').code,note:k.koreksi?'Koreksi dari '+k.koreksi:'',items:lines.map(l=>({kode:l.kode,qty:l.qty}))},true);
     S.receipt=r.order;S.k={cart:{},buyer:'',method:'Tunai',cash:0};vch('k',null);loadAdmin()}catch(e){toast(e.message)}
   S.busy=false;render();
 }
@@ -1753,7 +1754,8 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-act=
 
 /* ---------- Tutup kasir (hitung uang di laci) ---------- */
 const PECAHAN=[100000,50000,20000,10000,5000,2000,1000];
-function kasirTabs(){const t=S.ktab||'jual';return '<div class="seg" role="tablist" aria-label="Kasir" style="margin-bottom:14px">'+[['jual','Transaksi'],['tutup','Tutup kasir']].map(([v,l])=>'<button type="button" role="tab" class="sg'+(t===v?' on':'')+'" aria-selected="'+(t===v)+'" data-ktab="'+v+'">'+l+'</button>').join('')+'</div>'}
+function kasirTabs(){const t=S.ktab||'jual';return '<div class="seg" role="tablist" aria-label="Kasir" style="margin-bottom:14px">'+[['jual','Transaksi'],['tutup','Tutup kasir']].map(([v,l])=>'<button type="button" role="tab" class="sg'+(t===v?' on':'')+'" aria-selected="'+(t===v)+'" data-ktab="'+v+'">'+l+'</button>').join('')+'</div>'+
+  (t==='jual'&&S.k&&S.k.koreksi?'<div class="banner b-gold" style="margin-bottom:12px;font-size:13px"><b>Koreksi '+esc(S.k.koreksi)+'</b>: transaksi lama sudah dibatalkan dan isinya dimuat di bawah. Perbaiki, lalu tekan Bayar.</div>':'')}
 const payDay=o=>ymd(new Date(o.paidAt||o.createdAt));
 const tipeOf=o=>(payInfo(o.pay)||{}).tipe||(o.pay==='Tunai'?'tunai':o.pay==='Kasbon'?'kasbon':'');
 function ccInit(date){date=date||ymd(new Date());if(S.cc&&S.cc.date===date)return S.cc;
@@ -1996,6 +1998,26 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-pgn]');if(
   st.p=+to;render();const bar=document.querySelector('[data-pgn^="'+k+'|"]');const box=bar&&bar.closest('.card');if(box&&box.getBoundingClientRect().top<0)box.scrollIntoView({block:'start'})});
 document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset||!t.dataset.pgs)return;const k=t.dataset.pgs,st=S.pg&&S.pg[k];if(!st)return;
   const first=(st.p-1)*st.n;st.n=+t.value;st.p=Math.floor(first/st.n)+1;try{ls.set('pgn:'+k,st.n)}catch(e){}render()});
+/* ---------- Koreksi / batal transaksi dari Riwayat ---------- */
+function rhFixConfirm(o){const c=S.rhfix;if(!c||c.id!==o.id)return '';const tgl=ymd(new Date(o.paidAt||o.createdAt)),tk=(S.cashclose||[]).some(x=>String(x.date).slice(0,10)===tgl);
+  const fix=c.mode==='fix';
+  return '<div class="banner b-pink stack" style="gap:8px;font-size:13px"><span><b>'+(fix?'Koreksi '+esc(o.code||'')+'?':'Batalkan '+esc(o.code||'')+'?')+'</b> '+
+    (fix?'Transaksi ini dibatalkan (stok dikembalikan), lalu isinya dibuka lagi di Kasir. Perbaiki jumlah, produk, atau metode bayar, lalu bayar lagi. Transaksi pengganti tercatat dengan waktu sekarang.':'Transaksi dibatalkan dan stok dikembalikan. Uangnya'+(o.paid?' ('+rp(o.total)+') kembalikan ke pembeli.':' belum dibayar.'))+
+    (tk?' <b>Tutup kasir '+esc(tglPanjang(tgl))+' sudah disimpan:</b> buka lagi dan tekan Perbarui setelah ini.':'')+'</span>'+
+    '<label class="f" style="margin:0">Alasan<input class="in" id="rh-alasan" data-bind="rhfix.alasan" value="'+esc(c.alasan||'')+'" placeholder="mis. salah input jumlah"></label>'+
+    '<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn3 dang" data-rhgo="'+o.id+'"'+(S.busy?' disabled':'')+'>'+(fix?'Ya, koreksi di kasir':'Ya, batalkan')+'</button><button class="btn3" data-rhno="1">Tidak jadi</button></div></div>'}
+document.addEventListener('click',async e=>{const t=e.target.closest('[data-rhfix],[data-rhbatal],[data-rhgo],[data-rhno]');if(!t)return;const d=t.dataset;
+  if(d.rhno){S.rhfix=null;render();return}
+  if(d.rhfix||d.rhbatal){S.rhfix={id:d.rhfix||d.rhbatal,mode:d.rhfix?'fix':'batal',alasan:''};render();return}
+  if(d.rhgo){const o=S.orders.find(x=>x.id===d.rhgo),c=S.rhfix;if(!o||!c)return;const fix=c.mode==='fix',al=String(c.alasan||'').trim();
+    S.busy=true;render();
+    try{await api('PATCH','/api/admin/orders/'+encodeURIComponent(o.id),{stage:-1,note:(fix?'Dikoreksi di kasir':'Dibatalkan admin')+(al?': '+al:'')},true);await loadAdmin();
+      S.rhfix=null;
+      if(fix){const cart={};(o.items||[]).filter(i=>!i.bonus).forEach(i=>{cart[i.kode]=(cart[i.kode]||0)+(+i.qty||0)});
+        const pl=pays('kasir').map(b=>b.kode),buyer=(S.customers||[]).some(c=>c.name===o.customerName)?o.customerName:'';
+        S.k={cart,buyer,method:pl.includes(o.pay)?o.pay:'Tunai',cash:0,koreksi:o.code||''};S.ktab='jual';S.busy=false;go('kasir');toast((o.code||'Transaksi')+' dibatalkan. Perbaiki lalu bayar lagi.');return}
+      toast('Transaksi dibatalkan, stok dikembalikan')}catch(err){toast((err&&err.message)||'Gagal')}
+    S.busy=false;render()}});
 /* ---------- Asisten AI & insight otomatis ---------- */
 const AI_MODES=[['keuangan','Analisa keuangan','chart'],['penjualan','Naikkan penjualan','up'],['pemasaran','Ide promo & pemasaran','money'],['stok','Stok & produk','box'],['strategi','Strategi 3 bulan','spark']];
 const pctTxt=(a,b)=>b?Math.round((a-b)/b*100):null;

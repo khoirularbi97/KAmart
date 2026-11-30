@@ -1044,6 +1044,9 @@ admin.patch('/orders/:id', ah(async (req, res) => {
     vals.push(st); sets.push('stage = $' + vals.length);
   }
   if (b.paid === true) sets.push('paid = TRUE, paid_at = COALESCE(paid_at, now())');
+  // Catatan tambahan (mis. alasan batal / koreksi kasir) ditambahkan ke catatan yang sudah ada.
+  const tambah = str(b.note, 140);
+  if (tambah) { vals.push(tambah); sets.push("note = CASE WHEN COALESCE(note, '') = '' THEN $" + vals.length + " ELSE note || ' · ' || $" + vals.length + ' END'); }
   if (!sets.length) throw bad('Tidak ada perubahan.');
   const r = await db.query('UPDATE orders SET ' + sets.join(', ') + ' WHERE id = $1 RETURNING *', vals);
   if (!r.rowCount) throw new HttpError(404, 'Pesanan tidak ditemukan.');

@@ -358,3 +358,9 @@ AI_API_KEY=...            # Groq: buat di console.groq.com (tier gratis ada bata
 AI_DAILY_LIMIT=30         # batas pertanyaan per hari
 ```
 Endpoint: `GET /api/admin/ai` (status + riwayat), `POST /api/admin/ai` `{mode, question, snapshot}`, `DELETE /api/admin/ai/:id`.
+
+## Koreksi & batal transaksi
+Di **Riwayat**, buka transaksi lalu pilih:
+- **Koreksi** (transaksi kasir): transaksi lama dibatalkan (stok kembali), isinya dimuat ulang di Kasir lengkap dengan pembeli dan metode bayar, lalu diperbaiki dan dibayar lagi. Transaksi baru diberi catatan "Koreksi dari KA-xxxx", yang lama "Dikoreksi di kasir: <alasan>".
+- **Batalkan**: transaksi dibatalkan dan stok dikembalikan, alasan tersimpan di catatan.
+Jika Tutup kasir tanggal itu sudah disimpan, aplikasi mengingatkan untuk membuka dan memperbaruinya. `PATCH /api/admin/orders/:id` kini menerima `note` (ditambahkan ke catatan).
