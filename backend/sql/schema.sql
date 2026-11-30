@@ -172,3 +172,25 @@ CREATE TABLE IF NOT EXISTS ai_log (
   answer TEXT NOT NULL,
   model TEXT NOT NULL DEFAULT ''
 );
+
+-- Layanan tarik/setor tunai. status: 0 diajukan, 1 uang masuk terverifikasi, 2 selesai, -1 batal.
+CREATE TABLE IF NOT EXISTS cash_services (
+  id TEXT PRIMARY KEY,
+  code TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  jenis TEXT NOT NULL CHECK (jenis IN ('tarik', 'setor')),
+  source TEXT NOT NULL DEFAULT 'online',
+  customer_name TEXT NOT NULL,
+  customer_line TEXT NOT NULL DEFAULT '',
+  slot TEXT NOT NULL DEFAULT '',
+  nominal INTEGER NOT NULL CHECK (nominal > 0),
+  fee INTEGER NOT NULL DEFAULT 0,
+  biaya_bank INTEGER NOT NULL DEFAULT 0,
+  tujuan TEXT NOT NULL DEFAULT '',
+  status SMALLINT NOT NULL DEFAULT 0,
+  gratis BOOLEAN NOT NULL DEFAULT FALSE,
+  note TEXT NOT NULL DEFAULT '',
+  public_token TEXT,
+  done_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS cash_services_created ON cash_services (created_at DESC);

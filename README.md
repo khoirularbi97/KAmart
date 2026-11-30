@@ -364,3 +364,9 @@ Di **Riwayat**, buka transaksi lalu pilih:
 - **Koreksi** (transaksi kasir): transaksi lama dibatalkan (stok kembali), isinya dimuat ulang di Kasir lengkap dengan pembeli dan metode bayar, lalu diperbaiki dan dibayar lagi. Transaksi baru diberi catatan "Koreksi dari KA-xxxx", yang lama "Dikoreksi di kasir: <alasan>".
 - **Batalkan**: transaksi dibatalkan dan stok dikembalikan, alasan tersimpan di catatan.
 Jika Tutup kasir tanggal itu sudah disimpan, aplikasi mengingatkan untuk membuka dan memperbaruinya. `PATCH /api/admin/orders/:id` kini menerima `note` (ditambahkan ke catatan).
+
+## Layanan tarik/setor tunai
+- **Pembeli** (menu Akun atau kartu di Beranda → *Tarik & Setor Tunai*): pilih tarik atau setor, nominal, jam ambil; aplikasi menghitung biaya jasa dan total yang harus ditransfer/dibayar. Untuk tarik tampil rekening tujuan; uang tunai diserahkan setelah transfer masuk dicek admin.
+- **Admin** (menu *Layanan Tunai*): antrian pengajuan dengan tombol Transfer masuk ✓ → Uang diserahkan (tarik) atau Tunai diterima ✓ → Sudah ditransfer (setor), Gratiskan biaya, Batal; form *Catat langsung* untuk pembeli yang datang; ringkasan tarik/setor/pendapatan jasa/perubahan kas.
+- **Pengaturan** di *Kelola Master → Layanan tunai*: aktif di toko online, rekening/e-wallet tujuan (pakai rekening pribadi, **bukan QRIS merchant**), jam layanan, batas harian per orang, gratis biaya bila belanja ≥ X, biaya transfer beda bank, dan tabel tarif bertingkat (nominal tertinggi = batas per transaksi).
+- Kas layanan tunai terpisah dari laci toko (tidak masuk Tutup kasir maupun omzet). Tabel `cash_services` dibuat otomatis. Endpoint: `POST /api/tunai`, `POST /api/tunai/lookup`, `POST /api/admin/tunai`, `PATCH /api/admin/tunai/:id`.

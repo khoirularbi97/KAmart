@@ -29,6 +29,13 @@ const DEFAULT = {
   satuan: ['pcs', 'cup', 'bungkus', 'botol', 'sachet', 'dus', 'kg'],
   bagian: [],
   toko: { lokasi: 'Parkiran motor / pos', tutup: 30 },
+  // Layanan tarik/setor tunai (lewat transfer ke rekening/e-wallet pribadi, BUKAN QRIS merchant).
+  tunai: {
+    aktif: false,
+    tarif: [{ max: 50000, fee: 1000 }, { max: 100000, fee: 2000 }, { max: 300000, fee: 3000 }, { max: 500000, fee: 5000 }],
+    harian: 1000000, gratisBelanja: 20000, biayaBeda: 2500,
+    rekening: '', jam: '',
+  },
 };
 
 let cache = JSON.parse(JSON.stringify(DEFAULT));
@@ -92,7 +99,31 @@ function sanitize(input) {
   const tutup = Math.max(0, Math.min(240, Math.round(Number(t.tutup))));
   const toko = { lokasi: s(t.lokasi, 80) || DEFAULT.toko.lokasi, tutup: Number.isFinite(tutup) ? tutup : 30 };
 
-  return { kategori, bayar, waktu, satuan, bagian, toko };
+  const tunai = sanitizeTunai(m.tunai);
+  return { kategori, bayar, waktu, satuan, bagian, toko, tunai };
+}
+
+function sanitizeTunai(v) {
+  const x = v || {}, D = DEFAULT.tunai;
+  const n = (a, max, def) => { const k = Math.round(Number(a)); return Number.isFinite(k) && k >= 0 ? Math.min(k, max) : def; };
+  let tarif = arr(x.tarif).slice(0, 10).map((t) => ({ max: n(t && t.max, 10000000, 0), fee: n(t && t.fee, 100000, 0) })).filter((t) => t.max >= 10000);
+  tarif.sort((a, b) => a.max - b.max);
+  tarif = tarif.filter((t, i) => !i || t.max !== tarif[i - 1].max);
+  if (!tarif.length) tarif = D.tarif.map((t) => Object.assign({}, t));
+  return {
+    aktif: x.aktif === true,
+    tarif,
+    harian: n(x.harian, 50000000, D.harian) || D.harian,
+    gratisBelanja: n(x.gratisBelanja, 10000000, D.gratisBelanja),
+    biayaBeda: n(x.biayaBeda, 50000, D.biayaBeda),
+    rekening: s(x.rekening, 200),
+    jam: s(x.jam, 80),
+  };
+}
+// Biaya jasa untuk nominal tertentu; null = di atas batas maksimal (tarif tertinggi).
+function feeTunai(cfg, nominal) {
+  const t = (cfg && cfg.tarif || []).slice().sort((a, b) => a.max - b.max).find((x) => nominal <= x.max);
+  return t ? t.fee : null;
 }
 
 async function load(db) {
@@ -117,4 +148,4 @@ const payFor = (kode, source) => cache.bayar.find((b) => b.kode === kode && b.ak
 const slots = () => cache.waktu.filter((w) => w.aktif).map((w) => w.label);
 const defaultSlot = () => (cache.waktu.find((w) => w.aktif && w.utama) || cache.waktu.find((w) => w.aktif) || {}).label || '';
 
-module.exports = { DEFAULT, MasterError, sanitize, load, save, get, catNames, catOnline, payFor, slots, defaultSlot };
+module.exports = { DEFAULT, MasterError, sanitize, feeTunai, load, save, get, catNames, catOnline, payFor, slots, defaultSlot };

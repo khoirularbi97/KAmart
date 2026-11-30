@@ -398,6 +398,53 @@ app.get('/api/orders/queue', ah(async (req, res) => {
   });
 }));
 
+/* ---------- Layanan tarik/setor tunai ---------- */
+const mapTunai = (r) => ({ id: r.id, code: r.code, createdAt: r.created_at, jenis: r.jenis, source: r.source, customerName: r.customer_name, customerLine: r.customer_line,
+  slot: r.slot, nominal: r.nominal, fee: r.fee, biayaBank: r.biaya_bank, tujuan: r.tujuan, status: r.status, gratis: r.gratis, note: r.note, doneAt: r.done_at });
+const mapTunaiPublic = (r) => { const x = mapTunai(r); delete x.note; return x; };
+async function buatTunai(q, b, source) {
+  const cfg = master.get().tunai || {};
+  if (source === 'online' && !cfg.aktif) throw bad('Layanan tarik/setor tunai sedang tidak tersedia.');
+  const jenis = b.jenis === 'setor' ? 'setor' : b.jenis === 'tarik' ? 'tarik' : null;
+  if (!jenis) throw bad('Pilih tarik atau setor tunai.');
+  const nama = str(b.customerName, 60) || (source === 'kasir' ? 'Pembeli umum' : '');
+  if (!nama) throw bad('Isi nama dulu.');
+  const nominal = int(b.nominal);
+  if (!Number.isInteger(nominal) || nominal < 10000) throw bad('Nominal minimal Rp10.000.');
+  if (nominal % 1000) throw bad('Nominal harus kelipatan Rp1.000.');
+  const fee = master.feeTunai(cfg, nominal);
+  if (fee == null) throw bad('Nominal melebihi batas Rp' + Math.max(...cfg.tarif.map((t) => t.max)).toLocaleString('id-ID') + ' per transaksi.');
+  const tujuan = str(b.tujuan, 120);
+  if (jenis === 'setor' && tujuan.length < 6) throw bad('Isi rekening/e-wallet tujuan: bank, nomor, dan atas nama.');
+  const bedaBank = jenis === 'setor' && b.bedaBank === true;
+  if (nama !== 'Pembeli umum') {
+    const { rows } = await q.query("SELECT COALESCE(sum(nominal),0)::int AS n FROM cash_services WHERE lower(customer_name) = lower($1) AND status >= 0 AND (created_at AT TIME ZONE 'Asia/Jakarta')::date = (now() AT TIME ZONE 'Asia/Jakarta')::date", [nama]);
+    if (rows[0].n + nominal > cfg.harian) throw bad('Melebihi batas harian Rp' + cfg.harian.toLocaleString('id-ID') + ' per orang (hari ini sudah Rp' + rows[0].n.toLocaleString('id-ID') + ').');
+  }
+  const id = crypto.randomUUID();
+  const code = 'TT-' + crypto.randomBytes(3).toString('hex').toUpperCase().slice(0, 4);
+  const token = crypto.randomBytes(16).toString('hex');
+  const gratis = source === 'kasir' && b.gratis === true;
+  const status = source === 'kasir' && b.selesai === true ? 2 : 0;
+  const slot = source === 'kasir' ? 'Kasir' : (master.slots().includes(b.slot) ? b.slot : master.defaultSlot());
+  const r = await q.query(`INSERT INTO cash_services (id, code, jenis, source, customer_name, customer_line, slot, nominal, fee, biaya_bank, tujuan, status, gratis, note, public_token, done_at)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING *`,
+    [id, code, jenis, source, nama, str(b.customerLine, 60), slot, nominal, gratis ? 0 : fee, bedaBank ? cfg.biayaBeda : 0, tujuan, status, gratis, str(b.note, 140), token, status === 2 ? new Date() : null]);
+  return { row: r.rows[0], token };
+}
+app.post('/api/tunai', ah(async (req, res) => {
+  const { row, token } = await buatTunai(db, req.body || {}, 'online');
+  res.status(201).json({ item: mapTunaiPublic(row), token });
+  pushAdmins({ title: (row.jenis === 'tarik' ? 'Tarik tunai ' : 'Setor tunai ') + rp(row.nominal) + ' · ' + row.customer_name, body: 'Ambil: ' + row.slot + (row.jenis === 'tarik' ? ' · cek transfer masuk ' + rp(row.nominal + row.fee) : ''), tag: 'tt-' + row.code, url: '/#tunai' })
+    .catch((e) => console.error('Push gagal:', e.message));
+}));
+app.post('/api/tunai/lookup', ah(async (req, res) => {
+  const tokens = Array.isArray(req.body && req.body.tokens) ? req.body.tokens.filter((t) => typeof t === 'string').slice(0, 50) : [];
+  if (!tokens.length) return res.json({ items: [] });
+  const { rows } = await db.query('SELECT * FROM cash_services WHERE public_token = ANY($1) ORDER BY created_at DESC LIMIT 30', [tokens]);
+  res.json({ items: rows.map(mapTunaiPublic) });
+}));
+
 /* Publik: ulasan untuk pesanan online milik HP ini yang sudah selesai (dibuktikan dengan token pesanan). */
 const ULASAN_TAGS = ['Barang lengkap', 'Siap tepat waktu', 'Harga pas', 'Pelayanan ramah', 'Stok sering habis', 'Antre lama', 'Harga kemahalan', 'Pesanan kurang/salah'];
 app.post('/api/orders/:id/review', ah(async (req, res) => {
@@ -564,6 +611,7 @@ admin.get('/data', ah(async (req, res) => {
     adjust: (await db.query('SELECT * FROM adjustments ORDER BY created_at DESC, id DESC LIMIT 5000')).rows.map(mapAdj),
     expenses: (await db.query('SELECT * FROM expenses ORDER BY date DESC, id DESC LIMIT 2000')).rows
       .map((x) => ({ id: String(x.id), date: x.date, ket: x.ket, jumlah: x.jumlah })),
+    tunai: (await db.query('SELECT * FROM cash_services ORDER BY created_at DESC LIMIT 3000')).rows.map(mapTunai),
   });
 }));
 
@@ -792,6 +840,35 @@ admin.post('/ai', ah(async (req, res) => {
 admin.delete('/ai/:id', ah(async (req, res) => {
   await db.query('DELETE FROM ai_log WHERE id = $1', [parseInt(req.params.id, 10) || 0]);
   res.json({ ok: true });
+}));
+
+admin.post('/tunai', ah(async (req, res) => {
+  const { row } = await buatTunai(db, req.body || {}, 'kasir');
+  res.status(201).json({ item: mapTunai(row) });
+}));
+admin.patch('/tunai/:id', ah(async (req, res) => {
+  const b = req.body || {};
+  const cur = (await db.query('SELECT * FROM cash_services WHERE id = $1', [req.params.id])).rows[0];
+  if (!cur) throw new HttpError(404, 'Transaksi tidak ditemukan.');
+  const sets = []; const vals = [cur.id];
+  if (b.status !== undefined) {
+    const st = int(b.status);
+    if (![-1, 0, 1, 2].includes(st)) throw bad('Status tidak valid.');
+    if (cur.status === -1 && st !== -1) throw bad('Transaksi yang dibatalkan tidak bisa dibuka lagi.');
+    vals.push(st); sets.push('status = $' + vals.length);
+    sets.push(st === 2 ? 'done_at = COALESCE(done_at, now())' : 'done_at = NULL');
+  }
+  if (b.gratis !== undefined) {
+    const g = b.gratis === true;
+    const cfg = master.get().tunai;
+    vals.push(g); sets.push('gratis = $' + vals.length);
+    vals.push(g ? 0 : (master.feeTunai(cfg, cur.nominal) ?? cur.fee)); sets.push('fee = $' + vals.length);
+  }
+  const tambah = str(b.note, 140);
+  if (tambah) { vals.push(tambah); sets.push("note = CASE WHEN note = '' THEN $" + vals.length + " ELSE note || ' · ' || $" + vals.length + ' END'); }
+  if (!sets.length) throw bad('Tidak ada perubahan.');
+  const r = await db.query('UPDATE cash_services SET ' + sets.join(', ') + ' WHERE id = $1 RETURNING *', vals);
+  res.json({ item: mapTunai(r.rows[0]) });
 }));
 
 admin.put('/rutin', ah(async (req, res) => {
