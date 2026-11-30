@@ -400,7 +400,7 @@ app.get('/api/orders/queue', ah(async (req, res) => {
 
 /* ---------- Layanan tarik/setor tunai ---------- */
 const mapTunai = (r) => ({ id: r.id, code: r.code, createdAt: r.created_at, jenis: r.jenis, source: r.source, customerName: r.customer_name, customerLine: r.customer_line,
-  slot: r.slot, nominal: r.nominal, fee: r.fee, biayaBank: r.biaya_bank, tujuan: r.tujuan, status: r.status, gratis: r.gratis, note: r.note, doneAt: r.done_at });
+  slot: r.slot, nominal: r.nominal, fee: r.fee, biayaBank: r.biaya_bank, tujuan: r.tujuan, rekening: r.rekening || '', status: r.status, gratis: r.gratis, note: r.note, doneAt: r.done_at });
 const mapTunaiPublic = (r) => { const x = mapTunai(r); delete x.note; return x; };
 async function buatTunai(q, b, source) {
   const cfg = master.get().tunai || {};
@@ -417,6 +417,13 @@ async function buatTunai(q, b, source) {
   const tujuan = str(b.tujuan, 120);
   if (jenis === 'setor' && tujuan.length < 6) throw bad('Isi rekening/e-wallet tujuan: bank, nomor, dan atas nama.');
   const bedaBank = jenis === 'setor' && b.bedaBank === true;
+  // Tarik: pembeli memilih rekening tujuan dari daftar toko.
+  let rekening = '';
+  if (jenis === 'tarik' && (cfg.rekeningList || []).length) {
+    const pick = cfg.rekeningList.find((r) => master.rekText(r) === String(b.rekening || ''));
+    if (!pick && source === 'online') throw bad('Pilih rekening tujuan transfer.');
+    rekening = pick ? master.rekText(pick) : str(b.rekening, 120);
+  }
   if (nama !== 'Pembeli umum') {
     const { rows } = await q.query("SELECT COALESCE(sum(nominal),0)::int AS n FROM cash_services WHERE lower(customer_name) = lower($1) AND status >= 0 AND (created_at AT TIME ZONE 'Asia/Jakarta')::date = (now() AT TIME ZONE 'Asia/Jakarta')::date", [nama]);
     if (rows[0].n + nominal > cfg.harian) throw bad('Melebihi batas harian Rp' + cfg.harian.toLocaleString('id-ID') + ' per orang (hari ini sudah Rp' + rows[0].n.toLocaleString('id-ID') + ').');
@@ -427,9 +434,9 @@ async function buatTunai(q, b, source) {
   const gratis = source === 'kasir' && b.gratis === true;
   const status = source === 'kasir' && b.selesai === true ? 2 : 0;
   const slot = source === 'kasir' ? 'Kasir' : (master.slots().includes(b.slot) ? b.slot : master.defaultSlot());
-  const r = await q.query(`INSERT INTO cash_services (id, code, jenis, source, customer_name, customer_line, slot, nominal, fee, biaya_bank, tujuan, status, gratis, note, public_token, done_at)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING *`,
-    [id, code, jenis, source, nama, str(b.customerLine, 60), slot, nominal, gratis ? 0 : fee, bedaBank ? cfg.biayaBeda : 0, tujuan, status, gratis, str(b.note, 140), token, status === 2 ? new Date() : null]);
+  const r = await q.query(`INSERT INTO cash_services (id, code, jenis, source, customer_name, customer_line, slot, nominal, fee, biaya_bank, tujuan, status, gratis, note, public_token, done_at, rekening)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING *`,
+    [id, code, jenis, source, nama, str(b.customerLine, 60), slot, nominal, gratis ? 0 : fee, bedaBank ? cfg.biayaBeda : 0, tujuan, status, gratis, str(b.note, 140), token, status === 2 ? new Date() : null, rekening]);
   return { row: r.rows[0], token };
 }
 app.post('/api/tunai', ah(async (req, res) => {

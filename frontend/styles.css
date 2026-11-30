@@ -360,6 +360,8 @@ td{padding:10px 8px;border-top:1px solid var(--line);vertical-align:middle}
 .ttpromo{display:flex;align-items:center;gap:12px;padding:12px 14px;width:100%;border:0;cursor:pointer;font:inherit;color:inherit}.ttpromo .tile{width:40px;height:40px;flex:none}.ttpromo b{display:block;font-size:14px}.ttpromo small{color:var(--muted);font-size:12px}
 .ttsum{background:#FAF7FC;border:1px solid #EDE4EF;border-radius:14px;padding:4px 12px}.ttsum .li{padding:7px 0;font-size:13.5px}
 .ttrow{display:flex;flex-direction:column;gap:8px;padding:12px 0;border-bottom:1px dashed #EDE4EF}.ttrow:last-child{border-bottom:0}.ttinfo{display:flex;flex-direction:column;gap:3px;min-width:0}.ttinfo small{color:var(--muted);font-size:12px}.ttinfo .pill-s{align-self:flex-start;margin-top:2px}.ttact{display:flex;gap:6px;flex-wrap:wrap}
+.rekpick{display:flex;flex-direction:column;gap:8px}.rekopt{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1.5px solid #E6DAE8;border-radius:14px;background:#fff;cursor:pointer}.rekopt.on{border-color:var(--primary);background:#F6F2FF}.rekopt input{accent-color:var(--primary)}
+.rekx{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}.rekx b{font-size:14px}.rekx .num{font-size:14px;letter-spacing:.3px}.rekx small{color:var(--muted);font-size:12px}
 /* Tampilan ringkas (admin) */
 .laysep{width:1px;align-self:stretch;margin:4px 2px;background:#E6DAE8}
 .compact{padding-block:10px}

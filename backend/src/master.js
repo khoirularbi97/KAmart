@@ -35,6 +35,8 @@ const DEFAULT = {
     tarif: [{ max: 50000, fee: 1000 }, { max: 100000, fee: 2000 }, { max: 300000, fee: 3000 }, { max: 500000, fee: 5000 }],
     harian: 1000000, gratisBelanja: 20000, biayaBeda: 2500,
     rekening: '', jam: '',
+    // Pilihan rekening/e-wallet tujuan transfer tarik tunai: [{ label: 'BCA', nomor: '123…', atas: 'Khoirul Arbi' }]
+    rekeningList: [],
   },
 };
 
@@ -118,8 +120,17 @@ function sanitizeTunai(v) {
     biayaBeda: n(x.biayaBeda, 50000, D.biayaBeda),
     rekening: s(x.rekening, 200),
     jam: s(x.jam, 80),
+    rekeningList: rekList(x),
   };
 }
+function rekList(x) {
+  let list = arr(x.rekeningList).slice(0, 10).map((r) => ({ label: s(r && r.label, 30), nomor: s(r && r.nomor, 40), atas: s(r && r.atas, 60) })).filter((r) => r.label && r.nomor);
+  // Data lama: satu teks rekening → satu pilihan.
+  if (!list.length && s(x.rekening, 200)) list = [{ label: 'Rekening', nomor: s(x.rekening, 120), atas: '' }];
+  const seen = new Set();
+  return list.filter((r) => { const k = (r.label + '|' + r.nomor).toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
+}
+const rekText = (r) => r.label + ' ' + r.nomor + (r.atas ? ' a.n. ' + r.atas : '');
 // Biaya jasa untuk nominal tertentu; null = di atas batas maksimal (tarif tertinggi).
 function feeTunai(cfg, nominal) {
   const t = (cfg && cfg.tarif || []).slice().sort((a, b) => a.max - b.max).find((x) => nominal <= x.max);
@@ -148,4 +159,4 @@ const payFor = (kode, source) => cache.bayar.find((b) => b.kode === kode && b.ak
 const slots = () => cache.waktu.filter((w) => w.aktif).map((w) => w.label);
 const defaultSlot = () => (cache.waktu.find((w) => w.aktif && w.utama) || cache.waktu.find((w) => w.aktif) || {}).label || '';
 
-module.exports = { DEFAULT, MasterError, sanitize, feeTunai, load, save, get, catNames, catOnline, payFor, slots, defaultSlot };
+module.exports = { DEFAULT, MasterError, sanitize, feeTunai, rekText, load, save, get, catNames, catOnline, payFor, slots, defaultSlot };

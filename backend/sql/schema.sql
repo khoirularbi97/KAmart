@@ -194,3 +194,4 @@ CREATE TABLE IF NOT EXISTS cash_services (
   done_at TIMESTAMPTZ
 );
 CREATE INDEX IF NOT EXISTS cash_services_created ON cash_services (created_at DESC);
+ALTER TABLE cash_services ADD COLUMN IF NOT EXISTS rekening TEXT NOT NULL DEFAULT '';
