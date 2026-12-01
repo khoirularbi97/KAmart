@@ -1410,8 +1410,8 @@ async function placeOrder(){
 async function kasirPay(){
   const k=S.k,lines=cartLines(k.cart);if(!lines.length)return;
   S.busy=true;render();
-  try{const r=await api('POST','/api/admin/orders',{customerName:k.buyer||'',pay:k.method,cashIn:+k.cash||0,voucher:vch('k').code,note:k.koreksi?'Koreksi dari '+k.koreksi:'',items:lines.map(l=>({kode:l.kode,qty:l.qty}))},true);
-    S.receipt=r.order;S.k={cart:{},buyer:'',method:'Tunai',cash:0};vch('k',null);loadAdmin()}catch(e){toast(e.message)}
+  try{const r=await api('POST','/api/admin/orders',{customerName:k.buyer||'',pay:k.method,cashIn:+k.cash||0,voucher:vch('k').code,note:k.koreksi?'Koreksi dari '+k.koreksi:k.tunai?'Belanja untuk '+k.tunai.code:'',tunaiId:k.tunai?k.tunai.id:'',items:lines.map(l=>({kode:l.kode,qty:l.qty}))},true);
+    ttKasirToast(r.tunai);S.receipt=r.order;S.k={cart:{},buyer:'',method:'Tunai',cash:0};vch('k',null);loadAdmin()}catch(e){toast(e.message)}
   S.busy=false;render();
 }
 async function saveProduct(){
@@ -1785,7 +1785,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-act=
 /* ---------- Tutup kasir (hitung uang di laci) ---------- */
 const PECAHAN=[100000,50000,20000,10000,5000,2000,1000];
 function kasirTabs(){const t=S.ktab||'jual';return '<div class="seg" role="tablist" aria-label="Kasir" style="margin-bottom:14px">'+[['jual','Transaksi'],['tutup','Tutup kasir']].map(([v,l])=>'<button type="button" role="tab" class="sg'+(t===v?' on':'')+'" aria-selected="'+(t===v)+'" data-ktab="'+v+'">'+l+'</button>').join('')+'</div>'+
-  (t==='jual'&&S.k&&S.k.koreksi?'<div class="banner b-gold" style="margin-bottom:12px;font-size:13px"><b>Koreksi '+esc(S.k.koreksi)+'</b>: transaksi lama sudah dibatalkan dan isinya dimuat di bawah. Perbaiki, lalu tekan Bayar.</div>':'')}
+  (t==='jual'?ttKasirBanner():'')+(t==='jual'&&S.k&&S.k.koreksi?'<div class="banner b-gold" style="margin-bottom:12px;font-size:13px"><b>Koreksi '+esc(S.k.koreksi)+'</b>: transaksi lama sudah dibatalkan dan isinya dimuat di bawah. Perbaiki, lalu tekan Bayar.</div>':'')}
 const payDay=o=>ymd(new Date(o.paidAt||o.createdAt));
 const tipeOf=o=>(payInfo(o.pay)||{}).tipe||(o.pay==='Tunai'?'tunai':o.pay==='Kasbon'?'kasbon':'');
 function ccInit(date){date=date||ymd(new Date());if(S.cc&&S.cc.date===date)return S.cc;
@@ -2033,6 +2033,9 @@ document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset||!t.da
 function feeTunai(cfg,nominal){const t=(cfg&&cfg.tarif||[]).slice().sort((a,b)=>a.max-b.max).find(x=>nominal<=x.max);return t?t.fee:null}
 const TT_TXT={tarik:['Menunggu transfer kamu dicek','Transfer diterima, uang siap diambil','Selesai, uang sudah diterima'],setor:['Bawa uang tunai ke toko','Tunai diterima, sedang ditransfer','Selesai, sudah ditransfer']};
 const copyBtn=(v,l)=>'<button type="button" class="btn3 sm" data-copytxt="'+esc(v)+'" data-copylbl="'+esc(l)+'">Salin '+esc(l.toLowerCase())+'</button>';
+// Aplikasi yang dipakai pembeli untuk scan QR rekening tsb (QR Livin' hanya bisa dibayar dari Livin', QR DANA dari DANA, dst).
+const scanApp=r=>{const l=String(r&&r.label||'').toLowerCase();return /mandiri|livin/.test(l)?"Livin' by Mandiri":/dana/.test(l)?'aplikasi DANA':/gopay|gojek/.test(l)?'aplikasi GoPay':/ovo/.test(l)?'aplikasi OVO':/shopee/.test(l)?'ShopeePay':/bri/.test(l)?'BRImo':/bni/.test(l)?'wondr by BNI':/bca/.test(l)?'myBCA':'aplikasi '+String(r&&r.label||'bank')};
+const qrNama=r=>{const l=String(r&&r.label||'').toLowerCase();return /mandiri|livin/.test(l)?"QR Terima Transfer di Livin'":/dana/.test(l)?'QR Minta Uang di aplikasi DANA':'QR terima uang (nominal diisi) di '+scanApp(r)};
 const rekOf=k=>rekList().find(r=>rekText(r)===k)||null;
 const rekText=r=>r.label+' '+r.nomor+(r.atas?' a.n. '+r.atas:'');
 const rekList=()=>(M().tunai.rekeningList||[]).filter(r=>r.label&&r.nomor);
@@ -2068,11 +2071,13 @@ document.addEventListener('click',e=>{if(!e.target.closest('[data-ttedit]'))retu
 function ttCaraHtml(f,cfg){const r=rekOf(f.rek);if(!r)return '';const n=Math.round(+f.nominal||0),fee=n>=10000?feeTunai(cfg,n):null,tot=fee==null?0:n+fee;
   const cara=r.qr?(f.cara||'qr'):'manual';
   return (r.qr?'<div class="seg" role="group" aria-label="Cara bayar" style="display:flex;flex-wrap:wrap;gap:6px">'+[['qr','Scan QR'],['manual','Transfer manual']].map(([v,t])=>'<button type="button" class="sg'+(cara===v?' on':'')+'" data-ttcara="'+v+'" aria-pressed="'+(cara===v)+'">'+t+'</button>').join('')+'</div>':'')+
-   (cara==='qr'?'<div class="banner b-mint" style="font-size:13px">Datang ke toko dan sebut kodenya. Admin menunjukkan QR '+esc(r.label)+(tot?' dengan nominal <b>'+rp(tot)+'</b> sudah terisi':'')+'. Scan pakai menu <b>QR Bayar</b> di aplikasi bankmu.</div>'
+   (cara==='qr'?'<div class="banner b-mint" style="font-size:13px">Datang ke toko dan sebut kodenya. Admin menunjukkan QR '+esc(r.label)+(tot?' dengan nominal <b>'+rp(tot)+'</b> sudah terisi':'')+'. Scan pakai <b>'+esc(scanApp(r))+'</b> (kamu perlu punya akun '+esc(r.label)+' juga).</div>'
     :'<div class="ttman"><div><small>Nomor '+esc(r.label)+'</small><b class="num">'+esc(r.nomor)+'</b>'+(r.atas?'<small>a.n. '+esc(r.atas)+'</small>':'')+'</div>'+copyBtn(r.nomor,'Nomor')+
       (tot?'<div><small>Nominal transfer</small><b class="num">'+rp(tot)+'</b><small>tepat, termasuk biaya jasa</small></div>'+copyBtn(String(tot),'Nominal'):'')+'</div>')}
-function ttPayHint(x){if(x.jenis!=='tarik'||x.status!==0||!x.rekening)return '';const tot=ttTotal(x),r=rekOf(x.rekening);
-  if(x.cara==='qr')return '<div class="banner b-mint" style="font-size:12.5px;margin:-2px 0 8px">Sebut kode <b>'+esc(x.code)+'</b> ke admin, lalu scan QR (nominal '+rp(tot)+' sudah terisi).</div>';
+function ttGratisHint(x){if(!x.gratis||x.status<0)return '';const k=+x.kembali||0;
+  return '<div class="banner b-mint" style="font-size:12.5px;margin:-2px 0 8px">Biaya jasa <b>digratiskan</b> karena belanja.'+(k?(x.jenis==='tarik'?' Kamu terima <b>'+rp((+x.nominal||0)+k)+'</b> (termasuk biaya '+rp(k)+' yang dikembalikan).':' Biaya '+rp(k)+' yang sudah dibayar dikembalikan tunai.'):'')+'</div>'}
+function ttPayHint(x){if(x.gratis)return ttGratisHint(x);if(x.jenis!=='tarik'||x.status!==0||!x.rekening)return '';const tot=ttTotal(x),r=rekOf(x.rekening);
+  if(x.cara==='qr')return '<div class="banner b-mint" style="font-size:12.5px;margin:-2px 0 8px">Sebut kode <b>'+esc(x.code)+'</b> ke admin, lalu scan QR pakai '+esc(scanApp(r))+' (nominal '+rp(tot)+' sudah terisi).</div>';
   return '<div class="ttman" style="margin:-2px 0 8px">'+(r?'<div><small>Nomor '+esc(r.label)+'</small><b class="num">'+esc(r.nomor)+'</b></div>'+copyBtn(r.nomor,'Nomor'):'')+'<div><small>Nominal transfer</small><b class="num">'+rp(tot)+'</b></div>'+copyBtn(String(tot),'Nominal')+'</div>'}
 function ttSummary(f,cfg){const n=Math.round(+f.nominal||0),fee=n>=10000?feeTunai(cfg,n):null;if(!n)return '';if(fee==null)return '<div class="banner b-pink" style="font-size:13px">Maksimal '+rp(ttMax(cfg))+' per transaksi.</div>';
   const bank=f.jenis==='setor'&&f.bedaBank?cfg.biayaBeda:0;
@@ -2126,15 +2131,18 @@ function vTunaiAdmin(){if(loading())return '<div class="card empty">Memuat data�
    '<div class="stat b-mint"><span class="lb">Pendapatan jasa</span><span class="vl num">'+rp(tD.fee)+'</span><span class="sm">bulan ini '+rp(tM.fee)+' · '+tM.n+' transaksi</span></div>'+
    '<div class="stat b-gold"><span class="lb">Perubahan kas tunai</span><span class="vl num">'+(tD.kas>=0?'+':'−')+rp(Math.abs(tD.kas))+'</span><span class="sm">hari ini, di luar laci toko</span></div></div>';
   const btn=(x,st,l,cls)=>'<button type="button" class="btn3 sm'+(cls?' '+cls:'')+'" data-ttst="'+x.id+'|'+st+'">'+l+'</button>';
-  const row=x=>{const nx=x.jenis==='tarik'?[['Transfer masuk '+rp(ttTotal(x))+' ✓','Uang diserahkan']]:[['Tunai '+rp(ttTotal(x))+' diterima ✓','Sudah ditransfer']];
+  const row=x=>{const kb=+x.kembali||0,nx=x.jenis==='tarik'?[['Transfer masuk '+rp(ttTotal(x))+' ✓','Uang '+rp((+x.nominal||0)+kb)+' diserahkan ✓']]:[['Tunai '+rp(ttTotal(x))+' diterima ✓',kb?'Sudah ditransfer & biaya dikembalikan':'Sudah ditransfer']];
+    const rk=rekOf(x.rekening),bisaBelanja=!x.gratis&&(+cfg.gratisBelanja||0)>0&&(x.jenis==='setor'||x.status===1);
     return '<div class="ttrow"><div class="ttinfo"><b>'+esc(x.code)+' · '+(x.jenis==='tarik'?'Tarik':'Setor')+' '+rp(x.nominal)+'</b><small>'+esc(x.customerName)+(x.customerLine?' · '+esc(x.customerLine):'')+' · '+esc(x.slot)+' · '+esc(tglJam(new Date(x.createdAt)))+'</small>'+
      (x.jenis==='tarik'&&x.rekening?'<small>'+(x.cara==='qr'?'Bayar pakai <b>QR</b> ke: ':'Transfer manual ke: ')+'<b>'+esc(x.rekening)+'</b></small>':'')+
-     (x.jenis==='tarik'&&x.cara==='qr'&&x.status===0?'<div class="ttqr"><small>Buat QR Terima Transfer: nominal <b class="num">'+rp(ttTotal(x))+'</b>, nama <b>'+esc(x.code)+'</b></small><span>'+copyBtn(String(ttTotal(x)),'Nominal')+copyBtn(x.code,'Kode')+'</span></div>':'')+(x.jenis==='setor'?'<small>Tujuan: <b>'+esc(x.tujuan)+'</b>'+(x.biayaBank?' (beda bank +'+rp(x.biayaBank)+')':'')+'</small>':'')+'<small>Biaya jasa '+(x.gratis?'<b>gratis</b>':rp(x.fee))+(x.note?' · '+esc(x.note):'')+'</small>'+
+     (x.jenis==='tarik'&&x.cara==='qr'&&x.status===0?'<div class="ttqr"><small>Buat '+esc(qrNama(rk))+': nominal <b class="num">'+rp(ttTotal(x))+'</b>, nama <b>'+esc(x.code)+'</b></small><span>'+copyBtn(String(ttTotal(x)),'Nominal')+copyBtn(x.code,'Kode')+'</span></div>':'')+(x.jenis==='setor'?'<small>Tujuan: <b>'+esc(x.tujuan)+'</b>'+(x.biayaBank?' (beda bank +'+rp(x.biayaBank)+')':'')+'</small>':'')+'<small>Biaya jasa '+(x.gratis?'<b>gratis</b>':rp(x.fee))+(x.note?' · '+esc(x.note):'')+'</small>'+
+     (kb&&x.status>=1?'<div class="banner b-gold" style="font-size:12.5px;padding:8px 10px">'+(x.jenis==='tarik'?'Serahkan <b>'+rp((+x.nominal||0)+kb)+'</b> = '+rp(x.nominal)+' + biaya '+rp(kb)+' yang dikembalikan (sudah ikut ditransfer).':'Kembalikan biaya <b>'+rp(kb)+'</b> tunai ke pembeli (sudah ikut diserahkan).')+'</div>':'')+
+     (x.jenis==='tarik'&&x.status===0&&!x.gratis&&(+cfg.gratisBelanja||0)>0?'<small style="color:var(--muted)">Mau belanja? Konfirmasi transfer masuk dulu, lalu tekan Belanja di Kasir.</small>':'')+
      '<span class="pill-s '+(x.status===1?'ps-lav':'ps-wait')+'">'+TT_ADM[x.jenis][x.status]+'</span></div>'+
-     '<div class="ttact">'+(x.status===0?btn(x,1,nx[0][0]):btn(x,2,nx[0][1]))+(x.gratis?'':'<button type="button" class="btn3 sm" data-ttfree="'+x.id+'">Gratiskan biaya</button>')+
+     '<div class="ttact">'+(x.status===0?btn(x,1,nx[0][0]):btn(x,2,nx[0][1]))+(bisaBelanja?'<button type="button" class="btn3 sm" data-ttshop="'+x.id+'">🛒 Belanja di Kasir</button>':'')+(x.gratis?'':'<button type="button" class="btn3 sm" data-ttfree="'+x.id+'">Gratiskan biaya</button>')+
      (S.ttcf===x.id?'<button type="button" class="btn3 sm dang" data-ttst="'+x.id+'|-1">Ya, batalkan</button>':'<button type="button" class="btn3 sm dang" data-ttask="'+x.id+'">Batal</button>')+'</div></div>'};
   const pg=pgSlice('tunai',done,10);
-  const hist='<div class="card"><div class="ch"><div><h3>Riwayat layanan tunai</h3><p>'+done.length+' transaksi selesai/batal</p></div></div>'+(done.length?pg.rows.map(x=>'<div class="li" style="align-items:flex-start"><span style="min-width:0"><b>'+esc(x.code)+' · '+(x.jenis==='tarik'?'Tarik':'Setor')+' '+rp(x.nominal)+'</b><br><small style="color:var(--muted)">'+esc(x.customerName)+' · '+esc(tglJam(new Date(x.doneAt||x.createdAt)))+(x.jenis==='setor'?' · '+esc(x.tujuan):'')+(x.rekening?' · ke '+esc(x.rekening):'')+(x.note?' · '+esc(x.note):'')+'</small></span><span style="text-align:right;white-space:nowrap">'+(x.status<0?'<span class="pill-s ps-bad">Batal</span>':'<b class="num">'+(x.gratis?'gratis':rp(x.fee))+'</b><br><small style="color:var(--muted)">jasa</small>')+'</span></div>').join('')+pg.bar:'<div class="empty">Belum ada.</div>')+'</div>';
+  const hist='<div class="card"><div class="ch"><div><h3>Riwayat layanan tunai</h3><p>'+done.length+' transaksi selesai/batal</p></div></div>'+(done.length?pg.rows.map(x=>'<div class="li" style="align-items:flex-start"><span style="min-width:0"><b>'+esc(x.code)+' · '+(x.jenis==='tarik'?'Tarik':'Setor')+' '+rp(x.nominal)+'</b><br><small style="color:var(--muted)">'+esc(x.customerName)+' · '+esc(tglJam(new Date(x.doneAt||x.createdAt)))+(x.jenis==='setor'?' · '+esc(x.tujuan):'')+(x.rekening?' · ke '+esc(x.rekening):'')+(x.note?' · '+esc(x.note):'')+'</small></span><span style="text-align:right;white-space:nowrap">'+(x.status<0?'<span class="pill-s ps-bad">Batal</span>':'<b class="num">'+(x.gratis?'gratis':rp(x.fee))+'</b><br><small style="color:var(--muted)">'+(+x.kembali?'jasa · kembali '+rp(x.kembali):'jasa')+'</small>')+'</span></div>').join('')+pg.bar:'<div class="empty">Belum ada.</div>')+'</div>';
   const form='<form class="card stack" id="ttAdm" style="gap:10px"><div class="ch" style="margin:0"><div><h3>Catat langsung</h3><p>Pembeli datang ke toko, langsung dilayani</p></div></div>'+
    '<div class="seg">'+[['tarik','Tarik'],['setor','Setor']].map(([v,t])=>'<button type="button" class="sg'+(a.jenis===v?' on':'')+'" data-ttj="'+v+'">'+t+'</button>').join('')+'</div>'+
    '<label class="f">Nama pembeli<input class="in" id="tta-nama" data-bind="tta.nama" list="tta-cust" value="'+esc(a.nama)+'" placeholder="Boleh kosong (pembeli umum)"><datalist id="tta-cust">'+(S.customers||[]).map(c=>'<option value="'+esc(c.name)+'">').join('')+'</datalist></label>'+
@@ -2158,6 +2166,15 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-ttst
   const id=(t.dataset.ttst||t.dataset.ttfree).split('|')[0],x=(S.tunai||[]).find(y=>y.id===id);if(!x)return;
   const body=t.dataset.ttfree?{gratis:true,note:'Gratis biaya (belanja)'}:{status:+t.dataset.ttst.split('|')[1]};
   S.ttcf=null;try{await tunaiPatchDoc(x,body);toast(body.status===-1?'Dibatalkan':body.status===2?'Selesai':body.gratis?'Biaya jasa digratiskan':'Tercatat')}catch(err){toast((err&&err.message)||'Gagal')}render()});
+// Belanja di Kasir untuk pengajuan tunai: biaya jasa otomatis gratis jika total belanja memenuhi syarat.
+document.addEventListener('click',e=>{const t=e.target.closest('[data-ttshop]');if(!t)return;const x=(S.tunai||[]).find(y=>y.id===t.dataset.ttshop);if(!x)return;
+  const buyer=(S.customers||[]).some(c=>c.name===x.customerName)?x.customerName:'',pl=pays('kasir').map(b=>b.kode);
+  S.k={cart:{},buyer,method:pl.includes('Tunai')?'Tunai':pl[0]||'',cash:0,tunai:{id:x.id,code:x.code,nama:x.customerName,fee:+x.fee||0}};S.ktab='jual';go('kasir');toast('Belanja untuk '+x.code)});
+function ttKasirBanner(){const t=S.k&&S.k.tunai;if(!t)return '';const min=+M().tunai.gratisBelanja||0,tot=priceFor(cartLines(S.k.cart),'k').total,ok=min>0&&tot>=min;
+  return '<div class="banner '+(ok?'b-mint':'b-lav')+'" style="margin-bottom:12px;font-size:13px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="flex:1 1 220px"><b>Belanja untuk '+esc(t.code)+'</b> · '+esc(t.nama)+'. '+
+   (ok?'✓ Biaya jasa '+rp(t.fee)+' digratiskan otomatis setelah Bayar.':'Belanja '+rp(min)+' supaya biaya jasa '+rp(t.fee)+' gratis — kurang <b>'+rp(Math.max(0,min-tot))+'</b>.')+'</span><button type="button" class="btn3 sm" data-ttlepas="1">Lepas</button></div>'}
+document.addEventListener('click',e=>{if(!e.target.closest('[data-ttlepas]'))return;if(S.k)delete S.k.tunai;render()});
+function ttKasirToast(r){if(!r)return;if(r.gratis&&r.baru){const x=r.item,k=+x.kembali||0;toast('Biaya jasa '+x.code+' digratiskan'+(k?(x.jenis==='tarik'?' · serahkan '+rp((+x.nominal||0)+k):' · kembalikan '+rp(k)):''))}else if(!r.gratis)toast('Belanja belum '+rp(+M().tunai.gratisBelanja||0)+', biaya jasa tetap')}
 /* ---------- Koreksi / batal transaksi dari Riwayat ---------- */
 function rhFixConfirm(o){const c=S.rhfix;if(!c||c.id!==o.id)return '';const tgl=ymd(new Date(o.paidAt||o.createdAt)),tk=(S.cashclose||[]).some(x=>String(x.date).slice(0,10)===tgl);
   const fix=c.mode==='fix';
@@ -2345,7 +2362,7 @@ function ulasanCardAdmin(){const l=ulasanList(30),n=l.length,avg=n?sum(l,o=>+o.r
      (saran.length?'<div style="margin-top:6px">'+saran.map(o=>'<div class="li" style="align-items:flex-start"><span style="min-width:0"><b>'+esc(o.customerName)+'</b> <span class="rvst sm'+(+o.review.bintang<=2?' bad':'')+'">'+starsTxt(+o.review.bintang)+'</span><br><small style="color:var(--muted)">'+esc([o.review.saran,(o.review.tags||[]).join(', ')].filter(Boolean).join(' · ')||'Tanpa keterangan')+'</small></span><small style="color:var(--muted);white-space:nowrap">'+esc(dLabel(o.review.at||o.createdAt).split(',')[0])+'</small></div>').join('')+'</div>':'')
     :'<div class="empty">Belum ada ulasan. Pembeli diminta memberi bintang setelah pesanan online selesai.</div>')+'</div>'}
 /* ---------- Buku panduan (PDF) ---------- */
-const PANDUAN={pembeli:{f:'panduan-pembeli.pdf',t:'Buku panduan pembeli',d:'Cara belanja, bayar, ambil pesanan, tarik/setor tunai · PDF 21 halaman · edisi Des 2026'},admin:{f:'panduan-admin.pdf',t:'Buku panduan admin',d:'Pesanan, kasir, stok, rekap, layanan tunai, promo, asisten AI · PDF 51 halaman · edisi Des 2026'}};
+const PANDUAN={pembeli:{f:'panduan-pembeli.pdf',t:'Buku panduan pembeli',d:'Cara belanja, bayar, ambil pesanan, tarik/setor tunai · PDF 21 halaman · edisi Des 2026'},admin:{f:'panduan-admin.pdf',t:'Buku panduan admin',d:'Pesanan, kasir, stok, rekap, layanan tunai, promo, asisten AI · PDF 54 halaman · edisi Des 2026'}};
 function panduanCard(k){const p=PANDUAN[k];return '<div class="card pdcard"><span class="tile t-lav">'+ic('doc',20)+'</span><span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><b style="font-size:14px">'+p.t+'</b><small style="color:var(--muted)">'+p.d+'</small></span><button type="button" class="btn sm" data-panduan="'+k+'"'+(S.pdBusy===k?' disabled':'')+'>'+(S.pdBusy===k?'Mengunduh…':'Unduh')+'</button></div>'}
 async function panduanBlob(k){let r;try{r=k==='admin'?await fetch(API+'/api/admin/panduan',{headers:{Authorization:'Bearer '+S.token}}):await fetch('/panduan/'+PANDUAN[k].f+'?v=1')}catch(e){throw new Error('Tidak bisa terhubung ke server. Cek internet lalu coba lagi.')}if(r.status===401&&k==='admin'){S.token=null;ls.set('token',null);S.loaded.admin=false;throw new Error('Sesi admin berakhir, silakan masuk lagi.')}if(!r.ok)throw new Error('File panduan belum tersedia ('+r.status+')');return await r.blob()}
 document.addEventListener('click',async e=>{const t=e.target.closest('[data-panduan]');if(!t)return;const k=t.dataset.panduan;if(S.pdBusy)return;

@@ -400,8 +400,17 @@ app.get('/api/orders/queue', ah(async (req, res) => {
 
 /* ---------- Layanan tarik/setor tunai ---------- */
 const mapTunai = (r) => ({ id: r.id, code: r.code, createdAt: r.created_at, jenis: r.jenis, source: r.source, customerName: r.customer_name, customerLine: r.customer_line,
-  slot: r.slot, nominal: r.nominal, fee: r.fee, biayaBank: r.biaya_bank, tujuan: r.tujuan, rekening: r.rekening || '', cara: r.cara || '', status: r.status, gratis: r.gratis, note: r.note, doneAt: r.done_at });
+  slot: r.slot, nominal: r.nominal, fee: r.fee, biayaBank: r.biaya_bank, tujuan: r.tujuan, rekening: r.rekening || '', cara: r.cara || '', kembali: r.kembali || 0, status: r.status, gratis: r.gratis, note: r.note, doneAt: r.done_at });
 const mapTunaiPublic = (r) => { const x = mapTunai(r); delete x.note; return x; };
+// Gratiskan biaya jasa karena belanja. Jika uang (transfer/tunai) sudah diterima, biaya yang
+// terlanjur dibayar dicatat sebagai "kembali" supaya admin mengembalikannya ke pembeli.
+async function gratiskanTunai(q, cur, catatan) {
+  const kembali = cur.gratis ? (cur.kembali || 0) : (cur.status >= 1 ? (cur.fee || 0) : 0);
+  const r = await q.query(`UPDATE cash_services SET gratis = true, fee = 0, kembali = $2,
+      note = CASE WHEN note = '' THEN $3 ELSE note || ' · ' || $3 END WHERE id = $1 RETURNING *`, [cur.id, kembali, catatan]);
+  return r.rows[0];
+}
+
 async function buatTunai(q, b, source) {
   const cfg = master.get().tunai || {};
   if (source === 'online' && !cfg.aktif) throw bad('Layanan tarik/setor tunai sedang tidak tersedia.');
@@ -869,8 +878,10 @@ admin.patch('/tunai/:id', ah(async (req, res) => {
   if (b.gratis !== undefined) {
     const g = b.gratis === true;
     const cfg = master.get().tunai;
+    if (g && cur.status < 0) throw bad('Transaksi sudah dibatalkan.');
     vals.push(g); sets.push('gratis = $' + vals.length);
     vals.push(g ? 0 : (master.feeTunai(cfg, cur.nominal) ?? cur.fee)); sets.push('fee = $' + vals.length);
+    vals.push(g ? (cur.gratis ? (cur.kembali || 0) : (cur.status >= 1 ? (cur.fee || 0) : 0)) : 0); sets.push('kembali = $' + vals.length);
   }
   const tambah = str(b.note, 140);
   if (tambah) { vals.push(tambah); sets.push("note = CASE WHEN note = '' THEN $" + vals.length + " ELSE note || ' · ' || $" + vals.length + ' END'); }
@@ -1117,7 +1128,20 @@ admin.post('/orders', ah(async (req, res) => {
     items: b.items, source: 'kasir', customerName: c ? c.name : 'Pembeli umum', customerLine: c ? c.line : '',
     pay: b.pay, slot: 'Kasir', note: str(b.note, 140), cashIn: b.cashIn, cashExact: b.cashExact === true, allowHidden: true, voucher: b.voucher,
   });
-  res.status(201).json({ order: mapOrder(row) });
+  // Belanja untuk pengajuan tarik/setor tunai: gratiskan biaya jasa jika total memenuhi syarat.
+  let tunai = null;
+  const tid = str(b.tunaiId, 40);
+  if (tid) {
+    const min = +master.get().tunai.gratisBelanja || 0;
+    const cur = (await db.query('SELECT * FROM cash_services WHERE id = $1', [tid])).rows[0];
+    if (cur && cur.status >= 0 && cur.status < 2) {
+      const total = +row.total || 0;
+      if (cur.gratis) tunai = { item: mapTunai(cur), gratis: true, baru: false };
+      else if (min > 0 && total >= min) tunai = { item: mapTunai(await gratiskanTunai(db, cur, 'Gratis biaya: belanja ' + row.code)), gratis: true, baru: true };
+      else tunai = { item: mapTunai(cur), gratis: false, kurang: Math.max(0, min - total) };
+    }
+  }
+  res.status(201).json({ order: mapOrder(row), tunai });
 }));
 
 admin.patch('/orders/:id', ah(async (req, res) => {
