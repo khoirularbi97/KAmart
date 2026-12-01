@@ -195,3 +195,5 @@ CREATE TABLE IF NOT EXISTS cash_services (
 );
 CREATE INDEX IF NOT EXISTS cash_services_created ON cash_services (created_at DESC);
 ALTER TABLE cash_services ADD COLUMN IF NOT EXISTS rekening TEXT NOT NULL DEFAULT '';
+-- Cara bayar tarik tunai: 'manual' (transfer ke nomor rekening) atau 'qr' (scan QR Terima Transfer dari admin, nominal otomatis).
+ALTER TABLE cash_services ADD COLUMN IF NOT EXISTS cara TEXT NOT NULL DEFAULT '';

@@ -840,7 +840,8 @@ function vMaster(){
         '<input class="in" data-mf="tunai.rekeningList.'+i+'.label" value="'+esc(r.label)+'" maxlength="30" placeholder="Bank / e-wallet, mis. BCA" aria-label="Bank atau e-wallet" style="flex:1 1 110px">'+
         '<input class="in num" data-mf="tunai.rekeningList.'+i+'.nomor" value="'+esc(r.nomor)+'" maxlength="40" placeholder="Nomor rekening / HP" aria-label="Nomor" style="flex:2 1 150px">'+
         '<input class="in" data-mf="tunai.rekeningList.'+i+'.atas" value="'+esc(r.atas)+'" maxlength="60" placeholder="Atas nama" aria-label="Atas nama" style="flex:2 1 140px">'+
-        '<span class="mrow-act"><button type="button" class="mbtn" data-rekdel="'+i+'" aria-label="Hapus rekening">×</button></span></div>').join('')+
+        '<span class="mrow-act"><button type="button" class="mbtn" data-rekdel="'+i+'" aria-label="Hapus rekening">×</button></span>'+
+        '<div style="flex:1 1 100%">'+mCk('tunai.rekeningList.'+i+'.qr',!!r.qr,'Bisa dibayar dengan scan QR Terima Transfer dari admin (mis. Livin\' Mandiri, nominal otomatis)')+'</div></div>').join('')+
         '<div><button type="button" class="btn2" data-act="rekadd">'+ic('plus',16,2.4)+'Tambah rekening / e-wallet</button></div></div>'+
       '<small style="color:var(--bad)">Pakai rekening/e-wallet pribadi. Jangan pakai QRIS merchant toko untuk tarik tunai: tidak sesuai peruntukan dan berisiko akun merchant dibekukan.</small>'+
       '<label class="f">Jam layanan (opsional)<input class="in" data-mf="tunai.jam" value="'+esc(t.jam)+'" maxlength="80" placeholder="mis. Senin–Sabtu, saat jam istirahat"></label>'+
@@ -2031,6 +2032,8 @@ document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset||!t.da
 // Lewat transfer ke rekening/e-wallet pribadi pemilik toko, BUKAN QRIS merchant. Kas layanan terpisah dari laci toko.
 function feeTunai(cfg,nominal){const t=(cfg&&cfg.tarif||[]).slice().sort((a,b)=>a.max-b.max).find(x=>nominal<=x.max);return t?t.fee:null}
 const TT_TXT={tarik:['Menunggu transfer kamu dicek','Transfer diterima, uang siap diambil','Selesai, uang sudah diterima'],setor:['Bawa uang tunai ke toko','Tunai diterima, sedang ditransfer','Selesai, sudah ditransfer']};
+const copyBtn=(v,l)=>'<button type="button" class="btn3 sm" data-copytxt="'+esc(v)+'" data-copylbl="'+esc(l)+'">Salin '+esc(l.toLowerCase())+'</button>';
+const rekOf=k=>rekList().find(r=>rekText(r)===k)||null;
 const rekText=r=>r.label+' '+r.nomor+(r.atas?' a.n. '+r.atas:'');
 const rekList=()=>(M().tunai.rekeningList||[]).filter(r=>r.label&&r.nomor);
 const TT_ADM={tarik:['Menunggu transfer masuk','Transfer masuk, siapkan uang tunai'],setor:['Menunggu pembeli datang','Tunai diterima, belum ditransfer']};
@@ -2061,6 +2064,16 @@ function ttTarifCard(admin){const cfg=M().tunai,t=(cfg.tarif||[]).slice().sort((
    (cfg.gratisBelanja?'<li><b>Gratis biaya jasa</b> kalau belanja minimal '+rp(cfg.gratisBelanja)+' saat mengambil.</li>':'')+
    '<li>Tarik: transfer nominal + biaya, terima tunai sebesar nominal.</li>'+(cfg.jam?'<li>Jam layanan: '+esc(cfg.jam)+'</li>':'')+'</ul></div>'}
 document.addEventListener('click',e=>{if(!e.target.closest('[data-ttedit]'))return;S.mtab='tunai';S.mf=null;go('master')});
+// Cara bayar tarik: scan QR dari admin (nominal otomatis) atau transfer manual (salin nomor & nominal).
+function ttCaraHtml(f,cfg){const r=rekOf(f.rek);if(!r)return '';const n=Math.round(+f.nominal||0),fee=n>=10000?feeTunai(cfg,n):null,tot=fee==null?0:n+fee;
+  const cara=r.qr?(f.cara||'qr'):'manual';
+  return (r.qr?'<div class="seg" role="group" aria-label="Cara bayar">'+[['qr','Scan QR dari admin'],['manual','Transfer manual']].map(([v,t])=>'<button type="button" class="sg'+(cara===v?' on':'')+'" data-ttcara="'+v+'" aria-pressed="'+(cara===v)+'">'+t+'</button>').join('')+'</div>':'')+
+   (cara==='qr'?'<div class="banner b-mint" style="font-size:13px">Datang ke toko dan sebut kodenya. Admin menunjukkan QR '+esc(r.label)+(tot?' dengan nominal <b>'+rp(tot)+'</b> sudah terisi':'')+'. Scan pakai menu <b>QR Bayar</b> di aplikasi bankmu.</div>'
+    :'<div class="ttman"><div><small>Nomor '+esc(r.label)+'</small><b class="num">'+esc(r.nomor)+'</b>'+(r.atas?'<small>a.n. '+esc(r.atas)+'</small>':'')+'</div>'+copyBtn(r.nomor,'Nomor')+
+      (tot?'<div><small>Nominal transfer</small><b class="num">'+rp(tot)+'</b><small>tepat, termasuk biaya jasa</small></div>'+copyBtn(String(tot),'Nominal'):'')+'</div>')}
+function ttPayHint(x){if(x.jenis!=='tarik'||x.status!==0||!x.rekening)return '';const tot=ttTotal(x),r=rekOf(x.rekening);
+  if(x.cara==='qr')return '<div class="banner b-mint" style="font-size:12.5px;margin:-2px 0 8px">Sebut kode <b>'+esc(x.code)+'</b> ke admin, lalu scan QR (nominal '+rp(tot)+' sudah terisi).</div>';
+  return '<div class="ttman" style="margin:-2px 0 8px">'+(r?'<div><small>Nomor '+esc(r.label)+'</small><b class="num">'+esc(r.nomor)+'</b></div>'+copyBtn(r.nomor,'Nomor'):'')+'<div><small>Nominal transfer</small><b class="num">'+rp(tot)+'</b></div>'+copyBtn(String(tot),'Nominal')+'</div>'}
 function ttSummary(f,cfg){const n=Math.round(+f.nominal||0),fee=n>=10000?feeTunai(cfg,n):null;if(!n)return '';if(fee==null)return '<div class="banner b-pink" style="font-size:13px">Maksimal '+rp(ttMax(cfg))+' per transaksi.</div>';
   const bank=f.jenis==='setor'&&f.bedaBank?cfg.biayaBeda:0;
   return '<div class="ttsum"><div class="li"><span>'+(f.jenis==='tarik'?'Uang tunai diterima':'Ditransfer ke tujuan')+'</span><b class="num">'+rp(n)+'</b></div><div class="li"><span>Biaya jasa</span><span class="num">'+rp(fee)+'</span></div>'+(bank?'<div class="li"><span>Biaya transfer beda bank</span><span class="num">'+rp(bank)+'</span></div>':'')+
@@ -2081,17 +2094,20 @@ function vTunaiku(){const cfg=M().tunai,h=shopHead('Tarik & Setor Tunai','Ambil 
    ttSummary(f,cfg)+
    (j==='tarik'&&rekList().length?'<div class="f"><span>Transfer ke (pilih yang sama dengan bank/e-wallet kamu supaya bebas biaya transfer)</span><div class="rekpick" role="radiogroup">'+rekList().map(r=>{const k=rekText(r),on=f.rek===k;
        return '<label class="rekopt'+(on?' on':'')+'"><input type="radio" name="ttrek" data-ttrek="'+esc(k)+'"'+(on?' checked':'')+'><span class="rekx"><b>'+esc(r.label)+'</b><span class="num">'+esc(r.nomor)+'</span>'+(r.atas?'<small>a.n. '+esc(r.atas)+'</small>':'')+'</span><button type="button" class="btn3 sm" data-copyrek="'+esc(r.nomor)+'">Salin</button></label>'}).join('')+'</div>'+
-     '<small style="color:var(--muted)">Uang tunai diserahkan setelah transfer masuk dicek admin.</small></div>':'')+
+     ttCaraHtml(f,cfg)+'<small style="color:var(--muted)">Uang tunai diserahkan setelah transfer masuk dicek admin.</small></div>':'')+
    (cfg.gratisBelanja?'<small style="color:var(--ok);font-weight:600">Gratis biaya jasa kalau belanja minimal '+rp(cfg.gratisBelanja)+' saat mengambil.</small>':'')+
    (cfg.jam?'<small style="color:var(--muted)">Jam layanan: '+esc(cfg.jam)+'</small>':'')+
    '<button class="btn" type="submit"'+(S.busy?' disabled':'')+'>'+(S.busy?'Mengirim…':'Ajukan '+(j==='tarik'?'tarik tunai':'setor tunai'))+'</button></form>';
-  const list=mine.length?'<div class="card"><div class="ch"><div><h3>Pengajuan saya</h3><p>Tunjukkan kode ke admin saat mengambil</p></div></div>'+mine.slice(0,10).map(x=>'<div class="li" style="align-items:flex-start"><span style="min-width:0"><b>'+esc(x.code)+' · '+(x.jenis==='tarik'?'Tarik':'Setor')+' '+rp(x.nominal)+'</b><br><small style="color:var(--muted)">'+esc(tglJam(new Date(x.createdAt)))+' · '+esc(x.slot)+(x.status===0&&x.jenis==='tarik'?' · transfer '+rp(ttTotal(x))+(x.rekening?' ke '+esc(x.rekening):''):'')+(x.status===0&&x.jenis==='setor'?' · bawa '+rp(ttTotal(x)):'')+'</small></span><span class="pill-s '+(x.status<0?'ps-bad':x.status===2?'ps-ok':x.status===1?'ps-lav':'ps-wait')+'" style="white-space:normal;text-align:right">'+(x.status<0?'Dibatalkan':TT_TXT[x.jenis][x.status])+'</span></div>').join('')+'</div>':'';
+  const list=mine.length?'<div class="card"><div class="ch"><div><h3>Pengajuan saya</h3><p>Tunjukkan kode ke admin saat mengambil</p></div></div>'+mine.slice(0,10).map(x=>'<div class="li" style="align-items:flex-start"><span style="min-width:0"><b>'+esc(x.code)+' · '+(x.jenis==='tarik'?'Tarik':'Setor')+' '+rp(x.nominal)+'</b><br><small style="color:var(--muted)">'+esc(tglJam(new Date(x.createdAt)))+' · '+esc(x.slot)+(x.status===0&&x.jenis==='tarik'?' · transfer '+rp(ttTotal(x))+(x.rekening?' ke '+esc(x.rekening):''):'')+(x.status===0&&x.jenis==='setor'?' · bawa '+rp(ttTotal(x)):'')+'</small></span><span class="pill-s '+(x.status<0?'ps-bad':x.status===2?'ps-ok':x.status===1?'ps-lav':'ps-wait')+'" style="white-space:normal;text-align:right">'+(x.status<0?'Dibatalkan':TT_TXT[x.jenis][x.status])+'</span></div>'+ttPayHint(x)).join('')+'</div>':'';
   return h+'<div class="stack" style="gap:12px">'+list+form+ttTarifCard(false)+'</div>'}
 document.addEventListener('submit',async e=>{if(e.target.id!=='ttForm')return;e.preventDefault();const f=ttForm();if(S.busy)return;
   try{ttCheck({jenis:f.jenis,nominal:f.nominal,tujuan:f.tujuan,customerName:S.co.name,rekening:f.rek},'online')}catch(err){toast(err.message);return}
-  S.busy=true;render();try{const it=await tunaiCreateDoc({jenis:f.jenis,nominal:+f.nominal,tujuan:f.tujuan,bedaBank:!!f.bedaBank,slot:f.slot,rekening:f.rek||'',customerName:S.co.name.trim(),customerLine:S.co.line||''},'online');
+  S.busy=true;render();try{const it=await tunaiCreateDoc({jenis:f.jenis,nominal:+f.nominal,tujuan:f.tujuan,bedaBank:!!f.bedaBank,slot:f.slot,rekening:f.rek||'',cara:(rekOf(f.rek)||{}).qr?(f.cara||'qr'):'manual',customerName:S.co.name.trim(),customerLine:S.co.line||''},'online');
     try{ls.set('me',{name:S.co.name,line:S.co.line})}catch(x){}S.ttf=null;toast('Pengajuan '+it.code+' terkirim');window.scrollTo({top:0})}catch(err){toast((err&&err.message)||'Gagal mengirim')}S.busy=false;render()});
-document.addEventListener('change',e=>{const t=e.target;if(!t.dataset||t.dataset.ttrek==null)return;ttForm().rek=t.dataset.ttrek;render()});
+document.addEventListener('change',e=>{const t=e.target;if(!t.dataset||t.dataset.ttrek==null)return;const f=ttForm();f.rek=t.dataset.ttrek;const r=rekOf(f.rek);f.cara=r&&r.qr?'qr':'manual';render()});
+document.addEventListener('click',e=>{const t=e.target.closest('[data-ttcara]');if(!t)return;ttForm().cara=t.dataset.ttcara;render()});
+document.addEventListener('click',async e=>{const t=e.target.closest('[data-copytxt]');if(!t)return;e.preventDefault();const v=t.dataset.copytxt;
+  try{await navigator.clipboard.writeText(v);toast((t.dataset.copylbl||'Teks')+' '+v+' tersalin')}catch(err){toast(v)}});
 document.addEventListener('click',async e=>{const t=e.target.closest('[data-copyrek]');if(!t)return;e.preventDefault();const v=t.dataset.copyrek;try{await navigator.clipboard.writeText(v);toast('Nomor '+v+' tersalin')}catch(err){toast(v)}});
 document.addEventListener('click',e=>{const t=e.target.closest('[data-ttj],[data-ttn]');if(!t)return;
   if(t.closest('#ttAdm')){const a=ttAdm();if(t.dataset.ttj)a.jenis=t.dataset.ttj;if(t.dataset.ttn)a.nominal=+t.dataset.ttn;render();return}
@@ -2112,7 +2128,8 @@ function vTunaiAdmin(){if(loading())return '<div class="card empty">Memuat data�
   const btn=(x,st,l,cls)=>'<button type="button" class="btn3 sm'+(cls?' '+cls:'')+'" data-ttst="'+x.id+'|'+st+'">'+l+'</button>';
   const row=x=>{const nx=x.jenis==='tarik'?[['Transfer masuk '+rp(ttTotal(x))+' ✓','Uang diserahkan']]:[['Tunai '+rp(ttTotal(x))+' diterima ✓','Sudah ditransfer']];
     return '<div class="ttrow"><div class="ttinfo"><b>'+esc(x.code)+' · '+(x.jenis==='tarik'?'Tarik':'Setor')+' '+rp(x.nominal)+'</b><small>'+esc(x.customerName)+(x.customerLine?' · '+esc(x.customerLine):'')+' · '+esc(x.slot)+' · '+esc(tglJam(new Date(x.createdAt)))+'</small>'+
-     (x.jenis==='tarik'&&x.rekening?'<small>Transfer ke: <b>'+esc(x.rekening)+'</b></small>':'')+(x.jenis==='setor'?'<small>Tujuan: <b>'+esc(x.tujuan)+'</b>'+(x.biayaBank?' (beda bank +'+rp(x.biayaBank)+')':'')+'</small>':'')+'<small>Biaya jasa '+(x.gratis?'<b>gratis</b>':rp(x.fee))+(x.note?' · '+esc(x.note):'')+'</small>'+
+     (x.jenis==='tarik'&&x.rekening?'<small>'+(x.cara==='qr'?'Bayar pakai <b>QR</b> ke: ':'Transfer manual ke: ')+'<b>'+esc(x.rekening)+'</b></small>':'')+
+     (x.jenis==='tarik'&&x.cara==='qr'&&x.status===0?'<div class="ttqr"><small>Buat QR Terima Transfer: nominal <b class="num">'+rp(ttTotal(x))+'</b>, nama <b>'+esc(x.code)+'</b></small><span>'+copyBtn(String(ttTotal(x)),'Nominal')+copyBtn(x.code,'Kode')+'</span></div>':'')+(x.jenis==='setor'?'<small>Tujuan: <b>'+esc(x.tujuan)+'</b>'+(x.biayaBank?' (beda bank +'+rp(x.biayaBank)+')':'')+'</small>':'')+'<small>Biaya jasa '+(x.gratis?'<b>gratis</b>':rp(x.fee))+(x.note?' · '+esc(x.note):'')+'</small>'+
      '<span class="pill-s '+(x.status===1?'ps-lav':'ps-wait')+'">'+TT_ADM[x.jenis][x.status]+'</span></div>'+
      '<div class="ttact">'+(x.status===0?btn(x,1,nx[0][0]):btn(x,2,nx[0][1]))+(x.gratis?'':'<button type="button" class="btn3 sm" data-ttfree="'+x.id+'">Gratiskan biaya</button>')+
      (S.ttcf===x.id?'<button type="button" class="btn3 sm dang" data-ttst="'+x.id+'|-1">Ya, batalkan</button>':'<button type="button" class="btn3 sm dang" data-ttask="'+x.id+'">Batal</button>')+'</div></div>'};

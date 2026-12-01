@@ -124,9 +124,9 @@ function sanitizeTunai(v) {
   };
 }
 function rekList(x) {
-  let list = arr(x.rekeningList).slice(0, 10).map((r) => ({ label: s(r && r.label, 30), nomor: s(r && r.nomor, 40), atas: s(r && r.atas, 60) })).filter((r) => r.label && r.nomor);
+  let list = arr(x.rekeningList).slice(0, 10).map((r) => ({ label: s(r && r.label, 30), nomor: s(r && r.nomor, 40), atas: s(r && r.atas, 60), qr: !!(r && r.qr === true) })).filter((r) => r.label && r.nomor);
   // Data lama: satu teks rekening → satu pilihan.
-  if (!list.length && s(x.rekening, 200)) list = [{ label: 'Rekening', nomor: s(x.rekening, 120), atas: '' }];
+  if (!list.length && s(x.rekening, 200)) list = [{ label: 'Rekening', nomor: s(x.rekening, 120), atas: '', qr: false }];
   const seen = new Set();
   return list.filter((r) => { const k = (r.label + '|' + r.nomor).toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
 }
