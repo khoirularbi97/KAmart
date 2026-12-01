@@ -800,7 +800,7 @@ function mfPlain(){const a=clone(S.mf);a.kategori.forEach(k=>delete k._lama);a.b
 const mfDirty=()=>!!S.mf&&JSON.stringify(mfPlain())!==JSON.stringify(M());
 function mfState(){const el=document.getElementById('mfstate');if(el){const d=mfDirty();el.textContent=d?'Ada perubahan yang belum disimpan':'Semua perubahan tersimpan';el.style.color=d?'var(--warn)':'var(--muted)'}}
 const mIn=(path,val,ph,extra)=>'<input class="in grow" data-mf="'+path+'" value="'+esc(val)+'" placeholder="'+esc(ph||'')+'"'+(extra||'')+'>';
-const mCk=(path,on,label,dis)=>'<label class="ck"><input type="checkbox" data-mf="'+path+'"'+(on?' checked':'')+(dis?' disabled':'')+'>'+label+'</label>';
+const mCk=(path,on,label,dis)=>'<label class="ck wrap"><input type="checkbox" data-mf="'+path+'"'+(on?' checked':'')+(dis?' disabled':'')+'>'+label+'</label>';
 const mSel=(path,val,opts,label)=>'<select class="in" data-mf="'+path+'" aria-label="'+label+'">'+opts.map(([v,t])=>'<option value="'+v+'"'+(v===val?' selected':'')+'>'+t+'</option>').join('')+'</select>';
 const mMove=(list,i,n)=>'<button type="button" class="mbtn" data-mfmove="'+list+'.'+i+'.-1" aria-label="Naikkan"'+(i===0?' disabled':'')+'>↑</button><button type="button" class="mbtn" data-mfmove="'+list+'.'+i+'.1" aria-label="Turunkan"'+(i===n-1?' disabled':'')+'>↓</button>';
 const mDel=(list,i,dis,why)=>'<button type="button" class="mbtn dang" data-mfdel="'+list+'.'+i+'" aria-label="Hapus"'+(dis?' disabled title="'+esc(why||'')+'"':'')+'>✕</button>';
@@ -841,7 +841,7 @@ function vMaster(){
         '<input class="in num" data-mf="tunai.rekeningList.'+i+'.nomor" value="'+esc(r.nomor)+'" maxlength="40" placeholder="Nomor rekening / HP" aria-label="Nomor" style="flex:2 1 150px">'+
         '<input class="in" data-mf="tunai.rekeningList.'+i+'.atas" value="'+esc(r.atas)+'" maxlength="60" placeholder="Atas nama" aria-label="Atas nama" style="flex:2 1 140px">'+
         '<span class="mrow-act"><button type="button" class="mbtn" data-rekdel="'+i+'" aria-label="Hapus rekening">×</button></span>'+
-        '<div style="flex:1 1 100%">'+mCk('tunai.rekeningList.'+i+'.qr',!!r.qr,'Bisa dibayar dengan scan QR Terima Transfer dari admin (mis. Livin\' Mandiri, nominal otomatis)')+'</div></div>').join('')+
+        '<div style="flex:1 1 100%">'+mCk('tunai.rekeningList.'+i+'.qr',!!r.qr,'Bisa bayar via QR Terima Transfer (nominal otomatis)')+'</div></div>').join('')+
         '<div><button type="button" class="btn2" data-act="rekadd">'+ic('plus',16,2.4)+'Tambah rekening / e-wallet</button></div></div>'+
       '<small style="color:var(--bad)">Pakai rekening/e-wallet pribadi. Jangan pakai QRIS merchant toko untuk tarik tunai: tidak sesuai peruntukan dan berisiko akun merchant dibekukan.</small>'+
       '<label class="f">Jam layanan (opsional)<input class="in" data-mf="tunai.jam" value="'+esc(t.jam)+'" maxlength="80" placeholder="mis. Senin–Sabtu, saat jam istirahat"></label>'+
@@ -2067,7 +2067,7 @@ document.addEventListener('click',e=>{if(!e.target.closest('[data-ttedit]'))retu
 // Cara bayar tarik: scan QR dari admin (nominal otomatis) atau transfer manual (salin nomor & nominal).
 function ttCaraHtml(f,cfg){const r=rekOf(f.rek);if(!r)return '';const n=Math.round(+f.nominal||0),fee=n>=10000?feeTunai(cfg,n):null,tot=fee==null?0:n+fee;
   const cara=r.qr?(f.cara||'qr'):'manual';
-  return (r.qr?'<div class="seg" role="group" aria-label="Cara bayar">'+[['qr','Scan QR dari admin'],['manual','Transfer manual']].map(([v,t])=>'<button type="button" class="sg'+(cara===v?' on':'')+'" data-ttcara="'+v+'" aria-pressed="'+(cara===v)+'">'+t+'</button>').join('')+'</div>':'')+
+  return (r.qr?'<div class="seg" role="group" aria-label="Cara bayar" style="display:flex;flex-wrap:wrap;gap:6px">'+[['qr','Scan QR'],['manual','Transfer manual']].map(([v,t])=>'<button type="button" class="sg'+(cara===v?' on':'')+'" data-ttcara="'+v+'" aria-pressed="'+(cara===v)+'">'+t+'</button>').join('')+'</div>':'')+
    (cara==='qr'?'<div class="banner b-mint" style="font-size:13px">Datang ke toko dan sebut kodenya. Admin menunjukkan QR '+esc(r.label)+(tot?' dengan nominal <b>'+rp(tot)+'</b> sudah terisi':'')+'. Scan pakai menu <b>QR Bayar</b> di aplikasi bankmu.</div>'
     :'<div class="ttman"><div><small>Nomor '+esc(r.label)+'</small><b class="num">'+esc(r.nomor)+'</b>'+(r.atas?'<small>a.n. '+esc(r.atas)+'</small>':'')+'</div>'+copyBtn(r.nomor,'Nomor')+
       (tot?'<div><small>Nominal transfer</small><b class="num">'+rp(tot)+'</b><small>tepat, termasuk biaya jasa</small></div>'+copyBtn(String(tot),'Nominal'):'')+'</div>')}
@@ -2345,7 +2345,7 @@ function ulasanCardAdmin(){const l=ulasanList(30),n=l.length,avg=n?sum(l,o=>+o.r
      (saran.length?'<div style="margin-top:6px">'+saran.map(o=>'<div class="li" style="align-items:flex-start"><span style="min-width:0"><b>'+esc(o.customerName)+'</b> <span class="rvst sm'+(+o.review.bintang<=2?' bad':'')+'">'+starsTxt(+o.review.bintang)+'</span><br><small style="color:var(--muted)">'+esc([o.review.saran,(o.review.tags||[]).join(', ')].filter(Boolean).join(' · ')||'Tanpa keterangan')+'</small></span><small style="color:var(--muted);white-space:nowrap">'+esc(dLabel(o.review.at||o.createdAt).split(',')[0])+'</small></div>').join('')+'</div>':'')
     :'<div class="empty">Belum ada ulasan. Pembeli diminta memberi bintang setelah pesanan online selesai.</div>')+'</div>'}
 /* ---------- Buku panduan (PDF) ---------- */
-const PANDUAN={pembeli:{f:'panduan-pembeli.pdf',t:'Buku panduan pembeli',d:'Cara belanja, bayar, dan ambil pesanan · PDF 14 halaman'},admin:{f:'panduan-admin.pdf',t:'Buku panduan admin',d:'Pesanan, kasir, stok, opname, rekap, dan rutinitas · PDF 36 halaman'}};
+const PANDUAN={pembeli:{f:'panduan-pembeli.pdf',t:'Buku panduan pembeli',d:'Cara belanja, bayar, ambil pesanan, tarik/setor tunai · PDF 21 halaman · edisi Des 2026'},admin:{f:'panduan-admin.pdf',t:'Buku panduan admin',d:'Pesanan, kasir, stok, rekap, layanan tunai, promo, asisten AI · PDF 51 halaman · edisi Des 2026'}};
 function panduanCard(k){const p=PANDUAN[k];return '<div class="card pdcard"><span class="tile t-lav">'+ic('doc',20)+'</span><span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><b style="font-size:14px">'+p.t+'</b><small style="color:var(--muted)">'+p.d+'</small></span><button type="button" class="btn sm" data-panduan="'+k+'"'+(S.pdBusy===k?' disabled':'')+'>'+(S.pdBusy===k?'Mengunduh…':'Unduh')+'</button></div>'}
 async function panduanBlob(k){let r;try{r=k==='admin'?await fetch(API+'/api/admin/panduan',{headers:{Authorization:'Bearer '+S.token}}):await fetch('/panduan/'+PANDUAN[k].f+'?v=1')}catch(e){throw new Error('Tidak bisa terhubung ke server. Cek internet lalu coba lagi.')}if(r.status===401&&k==='admin'){S.token=null;ls.set('token',null);S.loaded.admin=false;throw new Error('Sesi admin berakhir, silakan masuk lagi.')}if(!r.ok)throw new Error('File panduan belum tersedia ('+r.status+')');return await r.blob()}
 document.addEventListener('click',async e=>{const t=e.target.closest('[data-panduan]');if(!t)return;const k=t.dataset.panduan;if(S.pdBusy)return;
