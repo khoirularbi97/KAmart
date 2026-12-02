@@ -573,6 +573,7 @@ function vPromo(){
       '<div style="display:flex;gap:8px"><button class="btn" type="submit"'+(S.busy?' disabled':'')+'>'+(S.busy?'Menyimpan…':'Simpan promo')+'</button></div></form>'}
   const live=list.filter(p=>promoAktif(p,new Date()));
   return '<div class="stack">'+(form||'<div style="display:flex;gap:8px;flex-wrap:wrap">'+Object.entries(PTIPE).map(([t,l])=>'<button class="'+(t==='produk'?'btn':'btn2')+'" data-prnew="'+t+'">'+ic('plus',16,2.4)+l+'</button>').join('')+'</div>')+
+   (!form?katalogCard():'')+
    (!form&&live.length>1?'<div class="banner b-lav" style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span><b>Poster semua promo aktif</b><br><small style="color:var(--muted)">'+live.length+' promo dalam satu poster untuk Status WA atau grup.</small></span><button class="btn" data-prposterall="1">Buat poster</button></div>':'')+
    (list.length?'<div class="card" style="padding:4px 16px">'+list.map(p=>{const[st,cl]=promoStatus(p),u=promoUsage(p),cf=S.prdel===p.id;
      return '<div class="prow"><div class="stack" style="gap:4px;min-width:0;flex:1"><span style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><b>'+esc(p.nama)+'</b><span class="mtag">'+esc(PTIPE[p.tipe]||p.tipe)+'</span><span class="pill-s '+cl+'">'+st+'</span></span>'+
@@ -636,6 +637,86 @@ function restoreBanner(){const t=document.getElementById('btrack');if(!t)return;
 document.addEventListener('scroll',e=>{const t=e.target;if(!t||t.id!=='btrack')return;const i=Math.round(t.scrollLeft/Math.max(1,t.clientWidth));if(i!==S.bIdx){S.bIdx=i;document.querySelectorAll('.bdot').forEach((d,j)=>d.classList.toggle('on',j===i))}},true);
 setInterval(()=>{const t=document.getElementById('btrack');if(!t||document.hidden||t.matches(':hover'))return;const n=t.children.length,i=((S.bIdx||0)+1)%n;t.scrollTo({left:i*t.clientWidth,behavior:'smooth'})},6000);
 
+/* ---------- Poster katalog produk (baru / sesuai filter / semua) ---------- */
+const KAT_HARI=[7,14,30],KAT_PER={story:9,square:6};
+function katInit(){if(!S.kat)S.kat={mode:'baru',days:14,cats:[],q:'',stok:true,online:true};return S.kat}
+const katBaru=(p,days)=>{const t=Date.parse(p.createdAt||'');return Number.isFinite(t)&&Date.now()-t<=days*864e5};
+function katItems(){const f=katInit(),q=f.q.trim().toLowerCase();
+  let l=S.products.filter(p=>(!f.online||p.online!==false)&&(!f.stok||stockOf(p.kode)>0));
+  if(f.mode==='baru')l=l.filter(p=>katBaru(p,f.days)).sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt));
+  else{if(f.mode==='filter'){if(f.cats.length)l=l.filter(p=>f.cats.includes(p.cat));if(q)l=l.filter(p=>(p.name+' '+p.kode).toLowerCase().includes(q))}
+    const co=katCats();l.sort((a,b)=>co.indexOf(a.cat)-co.indexOf(b.cat)||String(a.name).localeCompare(String(b.name)))}
+  return l}
+function katCats(){const m=((M().kategori)||[]).map(k=>k.nama),x=[...new Set(S.products.map(p=>p.cat))];return m.filter(c=>x.includes(c)).concat(x.filter(c=>!m.includes(c)))}
+function katJudul(){const f=katInit();if(f.mode==='baru')return{big:'PRODUK BARU',sub:f.days+' hari terakhir'};
+  if(f.mode==='filter'&&f.cats.length===1)return{big:'KATALOG',sub:f.cats[0]};if(f.mode==='filter'&&f.cats.length)return{big:'KATALOG',sub:f.cats.join(' · ')};return{big:'KATALOG',sub:'Belanja hemat di KAmart'}}
+function katalogCard(){const f=katInit(),n=katItems().length,pg=Math.ceil(n/KAT_PER.story);
+  const chip=(on,attr,t)=>'<button type="button" class="katchip'+(on?' on':'')+'" '+attr+' aria-pressed="'+on+'">'+esc(t)+'</button>';
+  return '<div class="card stack katcard"><div class="ch" style="margin:0"><div><h3>Poster katalog produk</h3><p>Gambar daftar produk + harga untuk Status WA atau grup.</p></div></div>'+
+   '<div class="seg" role="group" aria-label="Isi poster">'+[['baru','Produk baru'],['filter','Sesuai filter'],['semua','Semua produk']].map(([v,t])=>'<button type="button" class="sg'+(f.mode===v?' on':'')+'" data-katm="'+v+'" aria-pressed="'+(f.mode===v)+'">'+t+'</button>').join('')+'</div>'+
+   (f.mode==='baru'?'<div class="katchips" role="group" aria-label="Ditambahkan dalam">'+KAT_HARI.map(d=>chip(f.days===d,'data-katd="'+d+'"',d+' hari')).join('')+'</div>':'')+
+   (f.mode==='filter'?'<div class="katchips" role="group" aria-label="Kategori (boleh lebih dari satu)">'+katCats().map(c=>chip(f.cats.includes(c),'data-katc="'+esc(c)+'"',c)).join('')+'</div>'+
+     '<label class="f">Cari nama produk (opsional)<input class="in" id="kat-q" data-katq="1" value="'+esc(f.q)+'" placeholder="mis. kopi, mie"></label>':'')+
+   '<label class="ck wrap"><input type="checkbox" data-katk="stok"'+(f.stok?' checked':'')+'> Hanya yang ada stok</label>'+
+   '<label class="ck wrap"><input type="checkbox" data-katk="online"'+(f.online?' checked':'')+'> Hanya yang tampil di toko online</label>'+
+   '<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap"><small style="color:var(--muted)" id="kat-n">'+(n?n+' produk · '+pg+' halaman poster Status WA':(f.mode==='baru'?'Belum ada produk baru dalam '+f.days+' hari':'Tidak ada produk yang cocok'))+'</small>'+
+   '<button class="btn" data-act="katposter"'+(n?'':' disabled')+'>Buat poster katalog</button></div></div>'}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-katm],[data-katd],[data-katc]');if(!t)return;const f=katInit(),d=t.dataset;
+  if(d.katm)f.mode=d.katm;if(d.katd)f.days=+d.katd;if(d.katc!=null){const i=f.cats.indexOf(d.katc);i<0?f.cats.push(d.katc):f.cats.splice(i,1)}render()});
+document.addEventListener('change',e=>{const t=e.target;if(t.dataset&&t.dataset.katk){katInit()[t.dataset.katk]=t.checked;render()}});
+document.addEventListener('input',e=>{const t=e.target;if(!t.dataset||!t.dataset.katq)return;katInit().q=t.value;
+  const n=katItems().length,el=document.getElementById('kat-n'),b=document.querySelector('[data-act=katposter]');if(el)el.textContent=n?n+' produk · '+Math.ceil(n/KAT_PER.story)+' halaman poster Status WA':'Tidak ada produk yang cocok';if(b)b.disabled=!n});
+function katPages(P){return Math.max(1,Math.ceil(P.items.length/KAT_PER[P.fmt]))}
+function katShareText(P){const l=P.items.slice(0,30);return '*'+(P.judul.big==='PRODUK BARU'?'PRODUK BARU':'KATALOG')+' KAmart* 🛒\n'+l.map(p=>{const pp=promoPrice(p);return '• '+p.name+' '+(pp!=null?rp(pp)+' (normal '+rp(p.jual)+')':rp(p.jual))}).join('\n')+(P.items.length>l.length?'\n…dan '+(P.items.length-l.length)+' produk lainnya':'')+'\n\nPesan dari HP, ambil saat istirahat, awal masuk, atau pulang kerja:\n'+SITE()}
+async function katalogPng(P,page){
+  const sq=P.fmt==='square',W=1080,H=sq?1080:1920,F="'Poppins',system-ui,sans-serif",pages=katPages(P),per=Math.ceil(P.items.length/pages),items=P.items.slice(page*per,page*per+per);
+  try{await document.fonts.ready}catch(e){}
+  const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');
+  const rr=(x,y,w,h,r)=>{g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()};
+  const font=(w,sz)=>{g.font=w+' '+sz+'px '+F};
+  const wrap=(t,max)=>{const out=[];let cur='';String(t).split(' ').forEach(w=>{const tt=cur?cur+' '+w:w;if(g.measureText(tt).width>max&&cur){out.push(cur);cur=w}else cur=tt});if(cur)out.push(cur);return out};
+  const bg=g.createLinearGradient(0,0,W,H);bg.addColorStop(0,'#8E78E6');bg.addColorStop(1,'#4B37A3');g.fillStyle=bg;g.fillRect(0,0,W,H);
+  g.globalAlpha=.16;g.fillStyle='#FFC7DC';g.beginPath();g.arc(W-40,sq?120:180,sq?220:320,0,7);g.fill();g.fillStyle='#BDEBD5';g.beginPath();g.arc(60,H-(sq?120:260),sq?240:360,0,7);g.fill();g.globalAlpha=1;
+  const Mg=sq?48:70;let y=sq?40:90;const LS=sq?80:116;
+  const lg=await logoImg();if(lg){g.save();g.beginPath();g.arc(Mg+LS/2,y+LS/2,LS/2,0,7);g.clip();g.drawImage(lg,Mg,y,LS,LS);g.restore()}
+  g.fillStyle='#fff';font('800',sq?44:62);g.fillText('KAmart',Mg+LS+24,y+(sq?42:58));
+  g.fillStyle='#EDE7FF';font('500',sq?20:28);g.fillText(fitText(g,'Toko kelontong online · ambil saat istirahat',W-Mg-(Mg+LS+24)),Mg+LS+24,y+(sq?72:98));
+  y+=LS+(sq?20:46);
+  let bs=sq?76:120;font('900',bs);while(bs>40&&g.measureText(P.judul.big).width>W-2*Mg){bs-=6;font('900',bs)}
+  g.fillStyle='#FFE27A';g.fillText(P.judul.big,Mg,y+bs*.86);y+=bs+(sq?4:10);
+  g.fillStyle='#fff';font('700',sq?26:38);g.fillText(fitText(g,P.judul.sub+(pages>1?' · '+(page+1)+'/'+pages:''),W-2*Mg),Mg,y+(sq?26:38));y+=sq?46:70;
+  const footH=sq?170:270,cardY=y,cardH=H-y-footH-(sq?16:40),pad=sq?22:30;
+  g.save();g.shadowColor='rgba(30,10,80,.35)';g.shadowBlur=40;g.shadowOffsetY=16;rr(Mg,cardY,W-2*Mg,cardH,sq?36:52);g.fillStyle='#fff';g.fill();g.restore();
+  const cols=3,rows=Math.max(1,Math.ceil(per/cols)),gx=sq?16:22,gy=sq?14:24,iw=(W-2*Mg-2*pad-(cols-1)*gx)/cols,ih=(cardH-2*pad-(rows-1)*gy)/rows;
+  const COL={pink:'#F7BFD2',blue:'#BCD0F7',gold:'#F7DA92',lav:'#D9CDF6',mint:'#BFE9D4'};
+  for(let i=0;i<items.length;i++){const nameSz0=sq?20:27,priceSz0=sq?26:36,txt0=nameSz0*2.7+priceSz0*1.3+(sq?8:14),isz0=Math.max(40,Math.min(iw*.92,ih-txt0)),th0=isz0+txt0,oy=Math.max(0,(cardH-2*pad-rows*th0-(rows-1)*gy)/2);
+    const p=items[i],rowN=Math.min(cols,items.length-Math.floor(i/cols)*cols),x=Mg+pad+(i%cols)*(iw+gx)+(cols-rowN)*(iw+gx)/2,yy=cardY+pad+oy+Math.floor(i/cols)*(th0+gy);
+    const nameSz=sq?20:27,priceSz=sq?26:36,txtH=nameSz*2.7+priceSz*1.3+(sq?8:14),isz=Math.max(40,Math.min(iw*.92,ih-txtH));
+    const ix=x+(iw-isz)/2;g.save();rr(ix,yy,isz,isz,isz*.14);g.clip();
+    const im=p.img?await loadImg(posterImgSrc({kode:p.kode},{img:p.img})):null;
+    if(im){g.fillStyle='#fff';g.fillRect(ix,yy,isz,isz);const k=Math.max(isz/im.width,isz/im.height);g.drawImage(im,ix+(isz-im.width*k)/2,yy+(isz-im.height*k)/2,im.width*k,im.height*k)}
+    else{g.fillStyle=COL[catInfo(p.cat).warna]||'#D9CDF6';g.fillRect(ix,yy,isz,isz);g.fillStyle='rgba(255,255,255,.8)';font('800',isz*.42);g.textAlign='center';g.fillText((p.name||'?')[0].toUpperCase(),ix+isz/2,yy+isz*.64);g.textAlign='left'}
+    g.restore();
+    const pp=promoPrice(p),bn=katBaru(p,14);
+    if(pp!=null||bn){const t=pp!=null?'PROMO':'BARU';font('800',sq?16:22);const w=g.measureText(t).width+(sq?18:24),h=sq?28:38;rr(ix+(sq?8:10),yy+(sq?8:10),w,h,h/2);g.fillStyle=pp!=null?'#E24B6B':'#2E9E6A';g.fill();g.fillStyle='#fff';g.fillText(t,ix+(sq?17:22),yy+(sq?8:10)+h*.7)}
+    let ty=yy+isz+(sq?6:10);font('600',nameSz);g.fillStyle='#2B2140';g.textAlign='center';
+    const ln=wrap(p.name,iw-4);const show=ln.slice(0,2);if(ln.length>2)show[1]=fitText(g,show[1]+' '+ln.slice(2).join(' '),iw-4);
+    show.forEach(l=>{ty+=nameSz*1.2;g.fillText(fitText(g,l,iw-4),x+iw/2,ty)});ty=yy+isz+(sq?6:10)+nameSz*2.4+(sq?6:10);
+    if(pp!=null){font('900',priceSz);const a=rp(pp);font('600',priceSz*.62);const b=rp(p.jual),bw=g.measureText(b).width;font('900',priceSz);const aw=g.measureText(a).width;
+      if(aw+bw+10<=iw){const sx=x+(iw-aw-bw-10)/2;g.textAlign='left';g.fillStyle='#E24B6B';g.fillText(a,sx,ty+priceSz);font('600',priceSz*.62);g.fillStyle='#8A809C';g.fillText(b,sx+aw+10,ty+priceSz);g.fillRect(sx+aw+10,ty+priceSz-priceSz*.24,bw,sq?2:3)}
+      else{g.fillStyle='#E24B6B';g.fillText(fitText(g,a,iw),x+iw/2,ty+priceSz)}}
+    else{font('900',priceSz);g.fillStyle='#5B47B0';g.fillText(rp(p.jual),x+iw/2,ty+priceSz)}
+    g.textAlign='left';
+    if(stockOf(p.kode)<=0){g.save();g.globalAlpha=.72;rr(ix,yy,isz,isz,isz*.14);g.fillStyle='#fff';g.fill();g.globalAlpha=1;font('800',sq?20:28);g.fillStyle='#7C7191';g.textAlign='center';g.fillText('Habis',ix+isz/2,yy+isz/2+10);g.restore();g.textAlign='left'}}
+  const fy=H-footH+(sq?6:16),qs=sq?150:230;
+  rr(Mg,fy,qs,qs,24);g.fillStyle='#fff';g.fill();
+  try{if(typeof qrcode==='function'){const q=qrcode(0,'M');q.addData(SITE());q.make();const n=q.getModuleCount(),cs=(qs-28)/n;g.fillStyle='#2B2140';for(let r=0;r<n;r++)for(let cc=0;cc<n;cc++)if(q.isDark(r,cc))g.fillRect(Mg+14+cc*cs,fy+14+r*cs,Math.ceil(cs),Math.ceil(cs))}}catch(e){}
+  const tx=Mg+qs+(sq?28:40),tw2=W-Mg-tx;g.fillStyle='#fff';font('800',sq?34:50);g.fillText('Pesan sekarang!',tx,fy+(sq?44:66));
+  font('600',sq?24:34);g.fillStyle='#EDE7FF';g.fillText(fitText(g,SITE().replace(/^https?:\/\//,''),tw2),tx,fy+(sq?84:120));
+  font('500',sq?20:28);g.fillText(fitText(g,'Ambil di '+M_().toko.lokasi,tw2),tx,fy+(sq?118:170));
+  if(!sq)g.fillText(fitText(g,'Harga dapat berubah sewaktu-waktu',tw2),tx,fy+216);
+  return await new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error('Poster gagal dibuat')),'image/png'));
+}
 function posterImgSrc(p,h){return h.img&&!/^(data|blob):/.test(h.img)?API+'/api/products/'+encodeURIComponent(p.kode)+'/photo?v='+encodeURIComponent(h.img.slice(-24)):h.img}
 function loadImg(src){return new Promise(res=>{if(!src)return res(null);const i=new Image();try{if(!/^(data|blob):/.test(src)&&new URL(src,location.href).origin!==location.origin)i.crossOrigin='anonymous'}catch(e){}i.onload=()=>res(i);i.onerror=()=>res(null);i.src=src})}
 async function posterPng(list,fmt){
@@ -710,29 +791,35 @@ function fitText(g,t,max){t=String(t);if(g.measureText(t).width<=max)return t;wh
 function promoShareText(list){return '*PROMO KAmart* 🛒\n'+list.map(p=>'• '+promoDesc(p)+' ('+promoPeriod(p).toLowerCase()+')').join('\n')+'\n\nPesan dari HP, ambil saat istirahat, awal masuk, atau pulang kerja:\n'+SITE()}
 function closePoster(){if(S.poster&&S.poster.url)URL.revokeObjectURL(S.poster.url);S.poster=null}
 async function makePoster(){const P=S.poster;if(!P)return;if(P.url)URL.revokeObjectURL(P.url);P.url='';P.blob=null;render();
-  try{const b=await posterPng(P.list,P.fmt);if(S.poster!==P)return;P.blob=b;P.url=URL.createObjectURL(b)}catch(e){toast((e&&e.message)||'Poster gagal dibuat')}render()}
+  try{const b=P.kind==='katalog'?await katalogPng(P,P.page||0):await posterPng(P.list,P.fmt);if(S.poster!==P)return;P.blob=b;P.url=URL.createObjectURL(b)}catch(e){toast((e&&e.message)||'Poster gagal dibuat')}render()}
 function posterHtml(){const P=S.poster;
   return '<div class="modal" role="dialog" aria-modal="true" aria-label="Poster promo"><div class="box" style="max-width:460px">'+
-   '<div class="ch" style="margin:0"><div><h3>Poster promo</h3><p>'+(P.list.length>1?P.list.length+' promo aktif':esc(P.list[0].nama))+'</p></div><button class="btn3" data-act="posterclose">Tutup</button></div>'+
+   '<div class="ch" style="margin:0"><div><h3>'+(P.kind==='katalog'?'Poster katalog':'Poster promo')+'</h3><p>'+(P.kind==='katalog'?P.items.length+' produk · '+esc(P.judul.sub):P.list.length>1?P.list.length+' promo aktif':esc(P.list[0].nama))+'</p></div><button class="btn3" data-act="posterclose">Tutup</button></div>'+
    '<div class="seg" role="radiogroup" aria-label="Ukuran">'+[['story','Status WA (9:16)'],['square','Grup (kotak)']].map(([v,t])=>'<button type="button" class="sg'+(P.fmt===v?' on':'')+'" role="radio" aria-checked="'+(P.fmt===v)+'" data-pfmt="'+v+'">'+t+'</button>').join('')+'</div>'+
+   (P.kind==='katalog'&&katPages(P)>1?'<div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><button type="button" class="btn3 sm" data-katpg="-1"'+((P.page||0)<=0?' disabled':'')+'>‹ Sebelumnya</button><b class="num" style="font-size:13px">Halaman '+((P.page||0)+1)+' / '+katPages(P)+'</b><button type="button" class="btn3 sm" data-katpg="1"'+((P.page||0)>=katPages(P)-1?' disabled':'')+'>Berikutnya ›</button></div>':'')+
    '<div class="pprev'+(P.fmt==='square'?' sq':'')+'">'+(P.url?'<img src="'+P.url+'" alt="Pratinjau poster promo">':'<span>Membuat poster…</span>')+'</div>'+
    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn2" data-act="postersave"'+(P.url?'':' disabled')+'>Unduh PNG</button><button class="btn" data-act="postershare"'+(P.url?'':' disabled')+'>Bagikan ke WA</button></div>'+
-   '<button class="btn3" data-act="postertext" style="align-self:center">Salin teks promo untuk caption</button></div></div>'}
+   (P.kind==='katalog'&&katPages(P)>1?'<button class="btn2" data-act="katsaveall"'+(P.url?'':' disabled')+'>Unduh semua '+katPages(P)+' halaman</button>':'')+
+   '<button class="btn3" data-act="postertext" style="align-self:center">Salin teks '+(P.kind==='katalog'?'katalog':'promo')+' untuk caption</button></div></div>'}
 async function copyText(t){try{await navigator.clipboard.writeText(t);toast('Teks promo disalin')}catch(e){prompt('Salin teks ini:',t)}}
-document.addEventListener('click',async e=>{const t=e.target.closest('[data-bprod],[data-bvouch],[data-bgo],[data-bdot],[data-prposter],[data-prposterall],[data-pfmt],[data-act^="poster"]');if(!t)return;const d=t.dataset;
+document.addEventListener('click',async e=>{const t=e.target.closest('[data-bprod],[data-bvouch],[data-bgo],[data-bdot],[data-prposter],[data-prposterall],[data-pfmt],[data-act^="poster"],[data-act^="kat"]');if(!t)return;const d=t.dataset;
   if(d.bdot!=null){const tr=document.getElementById('btrack');if(tr)tr.scrollTo({left:+d.bdot*tr.clientWidth,behavior:'smooth'});return}
   if(d.bprod){const p=prod(d.bprod);S.q=p?p.name:'';S.cat='Semua';render();const k=document.getElementById('katalog');if(k)k.scrollIntoView({behavior:'smooth',block:'start'});return}
   if(d.bgo){const k=document.getElementById(d.bgo);if(k)k.scrollIntoView({behavior:'smooth',block:'start'});return}
   if(d.bvouch){try{const vp=await fetchVoucher(d.bvouch);vch('co',{code:d.bvouch,vp});toast('Voucher '+d.bvouch+' dipasang. Potongan muncul di keranjang.')}catch(err){toast((err&&err.message)||'Voucher tidak berlaku')}render();return}
+  if(d.act==='katposter'){const items=katItems();if(!items.length)return;S.poster={kind:'katalog',items,judul:katJudul(),page:0,fmt:'story',url:'',blob:null,list:[]};makePoster();return}
   if(d.prposter||d.prposterall){const list=d.prposterall?(S.promos||[]).filter(p=>promoAktif(p,new Date())):(S.promos||[]).filter(p=>p.id===d.prposter);if(!list.length)return;S.poster={list,fmt:'story',url:'',blob:null};makePoster();return}
   if(!S.poster)return;
-  if(d.pfmt){if(S.poster.fmt!==d.pfmt){S.poster.fmt=d.pfmt;makePoster()}return}
+  if(d.pfmt){if(S.poster.fmt!==d.pfmt){S.poster.fmt=d.pfmt;S.poster.page=0;makePoster()}return}
   if(d.act==='posterclose'){closePoster();render();return}
-  if(d.act==='postertext'){copyText(promoShareText(S.poster.list));return}
-  const P=S.poster;if(!P.blob)return;const name='promo-kamart-'+(P.fmt==='square'?'kotak':'status')+'.png';
+  if(d.act==='postertext'){copyText(S.poster.kind==='katalog'?katShareText(S.poster):promoShareText(S.poster.list));return}
+  const P=S.poster;if(!P.blob)return;const kat=P.kind==='katalog',np=kat?katPages(P):1,name=(kat?'katalog-kamart-':'promo-kamart-')+(P.fmt==='square'?'kotak':'status')+(np>1?'-'+((P.page||0)+1):'')+'.png';
+  if(d.act==='katsaveall'){if(S.busy)return;S.busy=true;toast('Menyiapkan '+np+' poster…');try{for(let i=0;i<np;i++){const b=i===(P.page||0)?P.blob:await katalogPng(P,i);await saveFile('katalog-kamart-'+(P.fmt==='square'?'kotak':'status')+'-'+(i+1)+'.png',b)}toast(np+' poster diunduh')}catch(err){toast((err&&err.message)||'Unduhan gagal')}S.busy=false;return}
   if(d.act==='postersave'){try{await saveFile(name,P.blob);toast('Poster diunduh')}catch(err){toast((err&&err.message)||'Unduhan gagal')}return}
-  if(d.act==='postershare'){const text=promoShareText(P.list);
-    try{const file=new File([P.blob],name,{type:'image/png'});if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],text});return}}catch(err){if(err&&err.name==='AbortError')return}
+  if(d.act==='postershare'){const text=kat?katShareText(P):promoShareText(P.list);
+    try{let files=[new File([P.blob],name,{type:'image/png'})];
+      if(kat&&np>1){files=[];for(let i=0;i<np;i++){const b=i===(P.page||0)?P.blob:await katalogPng(P,i);files.push(new File([b],'katalog-kamart-'+(i+1)+'.png',{type:'image/png'}))}if(!(navigator.canShare&&navigator.canShare({files})))files=[new File([P.blob],name,{type:'image/png'})]}
+      if(navigator.canShare&&navigator.canShare({files})){await navigator.share({files,text});return}}catch(err){if(err&&err.name==='AbortError')return}
     try{await saveFile(name,P.blob)}catch(err){}copyText(text);window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank','noopener');toast('Poster diunduh. Lampirkan gambarnya di WhatsApp.')}});
 
 /* ---------- Riwayat Pesanan ---------- */
@@ -2175,6 +2262,7 @@ function ttKasirBanner(){const t=S.k&&S.k.tunai;if(!t)return '';const min=+M().t
    (ok?'✓ Biaya jasa '+rp(t.fee)+' digratiskan otomatis setelah Bayar.':'Belanja '+rp(min)+' supaya biaya jasa '+rp(t.fee)+' gratis — kurang <b>'+rp(Math.max(0,min-tot))+'</b>.')+'</span><button type="button" class="btn3 sm" data-ttlepas="1">Lepas</button></div>'}
 document.addEventListener('click',e=>{if(!e.target.closest('[data-ttlepas]'))return;if(S.k)delete S.k.tunai;render()});
 function ttKasirToast(r){if(!r)return;if(r.gratis&&r.baru){const x=r.item,k=+x.kembali||0;toast('Biaya jasa '+x.code+' digratiskan'+(k?(x.jenis==='tarik'?' · serahkan '+rp((+x.nominal||0)+k):' · kembalikan '+rp(k)):''))}else if(!r.gratis)toast('Belanja belum '+rp(+M().tunai.gratisBelanja||0)+', biaya jasa tetap')}
+document.addEventListener('click',e=>{const t=e.target.closest('[data-katpg]');if(!t||!S.poster||S.poster.kind!=='katalog')return;const P=S.poster,n=katPages(P);P.page=Math.min(n-1,Math.max(0,(P.page||0)+ +t.dataset.katpg));makePoster()});
 /* ---------- Koreksi / batal transaksi dari Riwayat ---------- */
 function rhFixConfirm(o){const c=S.rhfix;if(!c||c.id!==o.id)return '';const tgl=ymd(new Date(o.paidAt||o.createdAt)),tk=(S.cashclose||[]).some(x=>String(x.date).slice(0,10)===tgl);
   const fix=c.mode==='fix';
@@ -2362,7 +2450,7 @@ function ulasanCardAdmin(){const l=ulasanList(30),n=l.length,avg=n?sum(l,o=>+o.r
      (saran.length?'<div style="margin-top:6px">'+saran.map(o=>'<div class="li" style="align-items:flex-start"><span style="min-width:0"><b>'+esc(o.customerName)+'</b> <span class="rvst sm'+(+o.review.bintang<=2?' bad':'')+'">'+starsTxt(+o.review.bintang)+'</span><br><small style="color:var(--muted)">'+esc([o.review.saran,(o.review.tags||[]).join(', ')].filter(Boolean).join(' · ')||'Tanpa keterangan')+'</small></span><small style="color:var(--muted);white-space:nowrap">'+esc(dLabel(o.review.at||o.createdAt).split(',')[0])+'</small></div>').join('')+'</div>':'')
     :'<div class="empty">Belum ada ulasan. Pembeli diminta memberi bintang setelah pesanan online selesai.</div>')+'</div>'}
 /* ---------- Buku panduan (PDF) ---------- */
-const PANDUAN={pembeli:{f:'panduan-pembeli.pdf',t:'Buku panduan pembeli',d:'Cara belanja, bayar, ambil pesanan, tarik/setor tunai · PDF 21 halaman · edisi Des 2026'},admin:{f:'panduan-admin.pdf',t:'Buku panduan admin',d:'Pesanan, kasir, stok, rekap, layanan tunai, promo, asisten AI · PDF 54 halaman · edisi Des 2026'}};
+const PANDUAN={pembeli:{f:'panduan-pembeli.pdf',t:'Buku panduan pembeli',d:'Cara belanja, bayar, ambil pesanan, tarik/setor tunai · PDF 21 halaman · edisi Des 2026'},admin:{f:'panduan-admin.pdf',t:'Buku panduan admin',d:'Pesanan, kasir, stok, rekap, layanan tunai, promo, asisten AI, poster katalog · PDF 56 halaman · edisi Des 2026'}};
 function panduanCard(k){const p=PANDUAN[k];return '<div class="card pdcard"><span class="tile t-lav">'+ic('doc',20)+'</span><span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><b style="font-size:14px">'+p.t+'</b><small style="color:var(--muted)">'+p.d+'</small></span><button type="button" class="btn sm" data-panduan="'+k+'"'+(S.pdBusy===k?' disabled':'')+'>'+(S.pdBusy===k?'Mengunduh…':'Unduh')+'</button></div>'}
 async function panduanBlob(k){let r;try{r=k==='admin'?await fetch(API+'/api/admin/panduan',{headers:{Authorization:'Bearer '+S.token}}):await fetch('/panduan/'+PANDUAN[k].f+'?v=1')}catch(e){throw new Error('Tidak bisa terhubung ke server. Cek internet lalu coba lagi.')}if(r.status===401&&k==='admin'){S.token=null;ls.set('token',null);S.loaded.admin=false;throw new Error('Sesi admin berakhir, silakan masuk lagi.')}if(!r.ok)throw new Error('File panduan belum tersedia ('+r.status+')');return await r.blob()}
 document.addEventListener('click',async e=>{const t=e.target.closest('[data-panduan]');if(!t)return;const k=t.dataset.panduan;if(S.pdBusy)return;

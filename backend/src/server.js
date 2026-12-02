@@ -60,6 +60,7 @@ const PRODUCTS_SQL = `
 const mapProduct = (r) => ({
   kode: r.kode, name: r.name, cat: r.cat, unit: r.unit, modal: r.modal, jual: r.jual,
   min: r.min_stock, online: r.online, img: r.img, stock: Number(r.stock || 0),
+  createdAt: r.created_at || null,
 });
 const mapPublicProduct = (r) => {
   const p = mapProduct(r);

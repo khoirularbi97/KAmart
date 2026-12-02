@@ -199,3 +199,9 @@ ALTER TABLE cash_services ADD COLUMN IF NOT EXISTS rekening TEXT NOT NULL DEFAUL
 ALTER TABLE cash_services ADD COLUMN IF NOT EXISTS cara TEXT NOT NULL DEFAULT '';
 -- Biaya jasa yang sudah dibayar lalu digratiskan (karena belanja) dan harus dikembalikan tunai ke pembeli.
 ALTER TABLE cash_services ADD COLUMN IF NOT EXISTS kembali INT NOT NULL DEFAULT 0;
+
+-- Tanggal produk pertama kali dibuat (untuk poster "Produk baru"). Produk lama diisi dari stok masuk pertama.
+ALTER TABLE products ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ;
+UPDATE products p SET created_at = COALESCE((SELECT MIN(s.date)::timestamptz FROM stockin s WHERE s.kode = p.kode), p.updated_at)
+  WHERE p.created_at IS NULL;
+ALTER TABLE products ALTER COLUMN created_at SET DEFAULT now();

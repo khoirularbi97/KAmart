@@ -370,6 +370,7 @@ td{padding:10px 8px;border-top:1px solid var(--line);vertical-align:middle}
 .ttnote{margin:10px 0 0;padding-left:18px;font-size:12.5px;color:var(--muted);display:flex;flex-direction:column;gap:4px}.ttnote b{color:var(--ink)}
 .ttman{display:grid;grid-template-columns:1fr auto;gap:8px 10px;align-items:center;background:#FAF7FC;border:1px solid #EDE4EF;border-radius:14px;padding:10px 12px}.ttman>div{display:flex;flex-direction:column;min-width:0}.ttman small{color:var(--muted);font-size:11.5px}.ttman b{font-size:16px;letter-spacing:.3px;overflow-wrap:anywhere}
 .ttqr{display:flex;flex-direction:column;gap:6px;background:#EFFAF5;border-radius:12px;padding:8px 10px}.ttqr span{display:flex;gap:6px;flex-wrap:wrap}
+.katchips{display:flex;gap:6px;flex-wrap:wrap}.katchip{border:1px solid var(--line,#E7DFF0);background:#fff;color:var(--ink,#2B2140);border-radius:999px;padding:7px 12px;font-family:inherit;font-weight:600;font-size:13px;line-height:1.2;cursor:pointer;min-height:34px}.katchip.on{background:var(--primary);border-color:transparent;color:#fff}.katcard .seg{display:flex;flex-wrap:wrap;gap:6px}
 /* Tampilan ringkas (admin) */
 .laysep{width:1px;align-self:stretch;margin:4px 2px;background:#E6DAE8}
 .compact{padding-block:10px}
