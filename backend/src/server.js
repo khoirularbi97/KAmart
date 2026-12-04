@@ -405,11 +405,31 @@ const mapTunai = (r) => ({ id: r.id, code: r.code, createdAt: r.created_at, jeni
 const mapTunaiPublic = (r) => { const x = mapTunai(r); delete x.note; return x; };
 // Gratiskan biaya jasa karena belanja. Jika uang (transfer/tunai) sudah diterima, biaya yang
 // terlanjur dibayar dicatat sebagai "kembali" supaya admin mengembalikannya ke pembeli.
-async function gratiskanTunai(q, cur, catatan) {
+async function gratiskanTunai(q, cur, catatan, orderId) {
   const kembali = cur.gratis ? (cur.kembali || 0) : (cur.status >= 1 ? (cur.fee || 0) : 0);
-  const r = await q.query(`UPDATE cash_services SET gratis = true, fee = 0, kembali = $2,
-      note = CASE WHEN note = '' THEN $3 ELSE note || ' · ' || $3 END WHERE id = $1 RETURNING *`, [cur.id, kembali, catatan]);
+  const r = await q.query(`UPDATE cash_services SET gratis = true, fee = 0, kembali = $2, gratis_order = $4,
+      note = CASE WHEN note = '' THEN $3 ELSE note || ' · ' || $3 END WHERE id = $1 RETURNING *`, [cur.id, kembali, catatan, orderId || '']);
   return r.rows[0];
+}
+
+// BUG-09: belanja yang membuat biaya jasa gratis dibatalkan → gratisnya dibatalkan juga,
+// selama uang tunai belum diserahkan. Jika sudah, admin diberi catatan untuk menagih biayanya.
+async function batalkanGratis(q, order) {
+  const rows = (await q.query('SELECT * FROM cash_services WHERE gratis_order = $1 AND gratis', [order.id])).rows;
+  const out = [];
+  for (const cur of rows) {
+    if (cur.status >= 0 && cur.status < 2) {
+      const fee = master.feeTunai(master.get().tunai, cur.nominal) ?? 0;
+      const r = await q.query(`UPDATE cash_services SET gratis = false, fee = $2, kembali = 0, gratis_order = '',
+          note = note || ' · ' || $3 WHERE id = $1 RETURNING *`, [cur.id, fee, 'Gratis dibatalkan: belanja ' + order.code + ' dibatalkan']);
+      out.push(mapTunai(r.rows[0]));
+    } else {
+      const r = await q.query(`UPDATE cash_services SET note = note || ' · ' || $2 WHERE id = $1 RETURNING *`,
+        [cur.id, 'Perhatian: belanja ' + order.code + ' dibatalkan setelah transaksi selesai']);
+      out.push(mapTunai(r.rows[0]));
+    }
+  }
+  return out;
 }
 
 async function buatTunai(q, b, source) {
@@ -883,6 +903,7 @@ admin.patch('/tunai/:id', ah(async (req, res) => {
     vals.push(g); sets.push('gratis = $' + vals.length);
     vals.push(g ? 0 : (master.feeTunai(cfg, cur.nominal) ?? cur.fee)); sets.push('fee = $' + vals.length);
     vals.push(g ? (cur.gratis ? (cur.kembali || 0) : (cur.status >= 1 ? (cur.fee || 0) : 0)) : 0); sets.push('kembali = $' + vals.length);
+    if (!g) sets.push("gratis_order = ''");
   }
   const tambah = str(b.note, 140);
   if (tambah) { vals.push(tambah); sets.push("note = CASE WHEN note = '' THEN $" + vals.length + " ELSE note || ' · ' || $" + vals.length + ' END'); }
@@ -1138,7 +1159,7 @@ admin.post('/orders', ah(async (req, res) => {
     if (cur && cur.status >= 0 && cur.status < 2) {
       const total = +row.total || 0;
       if (cur.gratis) tunai = { item: mapTunai(cur), gratis: true, baru: false };
-      else if (min > 0 && total >= min) tunai = { item: mapTunai(await gratiskanTunai(db, cur, 'Gratis biaya: belanja ' + row.code)), gratis: true, baru: true };
+      else if (min > 0 && total >= min) tunai = { item: mapTunai(await gratiskanTunai(db, cur, 'Gratis biaya: belanja ' + row.code, row.id)), gratis: true, baru: true };
       else tunai = { item: mapTunai(cur), gratis: false, kurang: Math.max(0, min - total) };
     }
   }
@@ -1161,7 +1182,8 @@ admin.patch('/orders/:id', ah(async (req, res) => {
   const r = await db.query('UPDATE orders SET ' + sets.join(', ') + ' WHERE id = $1 RETURNING *', vals);
   if (!r.rowCount) throw new HttpError(404, 'Pesanan tidak ditemukan.');
   if (b.stage !== undefined) await recalcModal(db, [...new Set((r.rows[0].items || []).map((i) => i.kode))]).catch((e) => console.error('Hitung modal gagal:', e.message));
-  res.json({ order: mapOrder(r.rows[0]) });
+  const tunai = r.rows[0].stage === -1 ? await batalkanGratis(db, r.rows[0]) : [];
+  res.json({ order: mapOrder(r.rows[0]), tunai });
 }));
 
 admin.post('/kasbon/settle', ah(async (req, res) => {
