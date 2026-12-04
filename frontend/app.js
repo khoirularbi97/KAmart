@@ -642,7 +642,7 @@ const KAT_HARI=[7,14,30],KAT_PER={story:9,square:6};
 function katInit(){if(!S.kat)S.kat={mode:'baru',days:14,cats:[],q:'',stok:true,online:true};return S.kat}
 const katBaru=(p,days)=>{const t=Date.parse(p.createdAt||'');return Number.isFinite(t)&&Date.now()-t<=days*864e5};
 function katItems(){const f=katInit(),q=f.q.trim().toLowerCase();
-  let l=S.products.filter(p=>(!f.online||p.online!==false)&&(!f.stok||stockOf(p.kode)>0));
+  let l=S.products.filter(p=>(!f.online||(p.online!==false&&catOnline(p.cat)))&&(!f.stok||stockOf(p.kode)>0));
   if(f.mode==='baru')l=l.filter(p=>katBaru(p,f.days)).sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt));
   else{if(f.mode==='filter'){if(f.cats.length)l=l.filter(p=>f.cats.includes(p.cat));if(q)l=l.filter(p=>(p.name+' '+p.kode).toLowerCase().includes(q))}
     const co=katCats();l.sort((a,b)=>co.indexOf(a.cat)-co.indexOf(b.cat)||String(a.name).localeCompare(String(b.name)))}
