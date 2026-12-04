@@ -199,6 +199,8 @@ ALTER TABLE cash_services ADD COLUMN IF NOT EXISTS rekening TEXT NOT NULL DEFAUL
 ALTER TABLE cash_services ADD COLUMN IF NOT EXISTS cara TEXT NOT NULL DEFAULT '';
 -- Biaya jasa yang sudah dibayar lalu digratiskan (karena belanja) dan harus dikembalikan tunai ke pembeli.
 ALTER TABLE cash_services ADD COLUMN IF NOT EXISTS kembali INT NOT NULL DEFAULT 0;
+-- Pesanan kasir yang membuat biaya jasa gratis; jika pesanan itu dibatalkan, gratisnya ikut dibatalkan (BUG-09).
+ALTER TABLE cash_services ADD COLUMN IF NOT EXISTS gratis_order TEXT NOT NULL DEFAULT '';
 
 -- Tanggal produk pertama kali dibuat (untuk poster "Produk baru"). Produk lama diisi dari stok masuk pertama.
 ALTER TABLE products ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ;
