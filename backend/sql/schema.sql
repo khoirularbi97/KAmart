@@ -207,3 +207,6 @@ ALTER TABLE products ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ;
 UPDATE products p SET created_at = COALESCE((SELECT MIN(s.date)::timestamptz FROM stockin s WHERE s.kode = p.kode), p.updated_at)
   WHERE p.created_at IS NULL;
 ALTER TABLE products ALTER COLUMN created_at SET DEFAULT now();
+
+-- Produk diarsipkan: hilang dari toko, kasir, dan daftar produk, tetapi riwayatnya tetap.
+ALTER TABLE products ADD COLUMN IF NOT EXISTS archived BOOLEAN NOT NULL DEFAULT FALSE;
