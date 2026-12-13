@@ -1,6 +1,6 @@
 # API KAmart di VPS, di belakang nginx-proxy + acme-companion (SSL otomatis).
 # Jalankan dari folder repo:  docker compose up -d --build
-# Isi rahasia (DATABASE_URL, JWT_SECRET, ADMIN_PASSWORD, ...) di backend/.env
+# Isi rahasia (DATABASE_URL, JWT_SECRET, ADMIN_PASSWORD_HASH, ...) di backend/.env
 
 services:
   kamart-api:

@@ -11,20 +11,40 @@ const master = require('./master');
 const promo = require('./promo');
 const ai = require('./ai');
 const hpp = require('./hpp');
+const sandi = require('./sandi');
 
 const PORT = Number(process.env.PORT || 3000);
 const JWT_SECRET = process.env.JWT_SECRET;
 const ADMIN_USERNAME = process.env.ADMIN_USERNAME || 'admin';
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
+const ADMIN_PASSWORD_HASH = (process.env.ADMIN_PASSWORD_HASH || '').trim();
 const AUTO_SEED = (process.env.AUTO_SEED || 'true') === 'true';
 
-if (!JWT_SECRET || !ADMIN_PASSWORD) {
-  console.error('JWT_SECRET dan ADMIN_PASSWORD wajib diisi di environment variable.');
+if (!JWT_SECRET || JWT_SECRET === 'ganti-dengan-teks-acak-panjang') {
+  console.error('JWT_SECRET wajib diisi dengan teks acak (bukan nilai contoh).');
   process.exit(1);
 }
-if (ADMIN_PASSWORD.length < 8) {
-  console.error('ADMIN_PASSWORD minimal 8 karakter.');
-  process.exit(1);
+if (JWT_SECRET.length < 32) console.warn('Peringatan: JWT_SECRET sebaiknya minimal 32 karakter acak (openssl rand -hex 32).');
+/* Sandi admin: utamakan ADMIN_PASSWORD_HASH (scrypt, buat dengan `npm run hash-password`).
+   ADMIN_PASSWORD teks biasa masih diterima demi kompatibilitas, tetapi langsung di-hash di memori. */
+let ADMIN_HASH;
+if (ADMIN_PASSWORD_HASH) {
+  if (!sandi.isHash(ADMIN_PASSWORD_HASH)) {
+    console.error('ADMIN_PASSWORD_HASH tidak valid. Buat ulang dengan: npm run hash-password');
+    process.exit(1);
+  }
+  ADMIN_HASH = ADMIN_PASSWORD_HASH;
+} else {
+  if (ADMIN_PASSWORD.length < 8) {
+    console.error('Isi ADMIN_PASSWORD_HASH (disarankan) atau ADMIN_PASSWORD minimal 8 karakter.');
+    process.exit(1);
+  }
+  if (sandi.isWeak(ADMIN_PASSWORD)) {
+    console.error('ADMIN_PASSWORD masih sandi contoh/umum. Ganti dengan sandi yang kuat.');
+    process.exit(1);
+  }
+  console.warn('Peringatan: ADMIN_PASSWORD tersimpan sebagai teks biasa di .env. Disarankan pakai ADMIN_PASSWORD_HASH (npm run hash-password).');
+  ADMIN_HASH = sandi.hashPassword(ADMIN_PASSWORD);
 }
 
 const VAPID_PUBLIC = process.env.VAPID_PUBLIC_KEY || '';
@@ -626,7 +646,9 @@ app.post('/api/auth/login', ah(async (req, res) => {
   const a = attempts.get(ip) || { n: 0, until: 0 };
   if (a.until > now) throw new HttpError(429, 'Terlalu banyak percobaan. Coba lagi dalam beberapa menit.');
   const { username, password } = req.body || {};
-  const ok = sameSecret(username || '', ADMIN_USERNAME) & sameSecret(password || '', ADMIN_PASSWORD);
+  const okUser = sameSecret(username || '', ADMIN_USERNAME);
+  const okPass = sandi.verifyPassword(String(password || '').slice(0, 200), ADMIN_HASH);
+  const ok = okUser && okPass;
   if (!ok) {
     a.n += 1;
     if (a.n >= 5) { a.n = 0; a.until = now + 5 * 60 * 1000; }

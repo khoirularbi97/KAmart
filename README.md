@@ -58,7 +58,7 @@ cd kamart
 cp backend/.env.example backend/.env
 nano backend/.env
 ```
-Isi `DATABASE_URL` (dari Neon), `JWT_SECRET` (buat dengan `openssl rand -hex 32`), `ADMIN_USERNAME`, `ADMIN_PASSWORD` (minimal 8 karakter), dan `CORS_ORIGIN` (domain Vercel, boleh kosong dulu).
+Isi `DATABASE_URL` (dari Neon), `JWT_SECRET` (buat dengan `openssl rand -hex 32`), `ADMIN_USERNAME`, `ADMIN_PASSWORD_HASH` (buat dengan `npm run hash-password`; sandi diketik lalu disimpan sebagai hash scrypt), dan `CORS_ORIGIN` (domain Vercel, boleh kosong dulu).
 
 ### c. Jalankan dengan Docker (disarankan, karena port 80/443 dipegang nginx-proxy)
 ```bash
@@ -222,7 +222,7 @@ Butuh Node.js 20+.
 
 ```bash
 cd backend
-cp .env.example .env      # isi DATABASE_URL, JWT_SECRET, ADMIN_PASSWORD
+cp .env.example .env      # isi DATABASE_URL, JWT_SECRET, ADMIN_PASSWORD_HASH (npm run hash-password)
 npm install
 npm run dev               # API di http://localhost:3000
 ```
@@ -271,7 +271,7 @@ Untuk frontend lokal, isi `frontend/config.js` dengan `window.KAMART_API_BASE = 
 
 - Harga dan stok selalu dihitung di server, bukan dari browser, jadi pembeli tidak bisa mengubah harga.
 - Login admin dibatasi 5 kali gagal per 5 menit per alamat IP.
-- Jangan pernah commit file `.env`. Ganti `ADMIN_PASSWORD` di `backend/.env` kapan saja (lalu restart API); token lama tetap berlaku sampai kedaluwarsa, jadi ganti juga `JWT_SECRET` untuk memaksa semua perangkat login ulang.
+- Jangan pernah commit file `.env`. Ganti sandi admin kapan saja dengan `npm run hash-password` lalu perbarui `ADMIN_PASSWORD_HASH` di `backend/.env` dan restart API. `ADMIN_PASSWORD` teks biasa masih diterima, tetapi server menolak sandi contoh/umum dan menampilkan peringatan; token lama tetap berlaku sampai kedaluwarsa, jadi ganti juga `JWT_SECRET` untuk memaksa semua perangkat login ulang.
 - Rokok tidak tampil di toko online (wajib verifikasi umur) dan hanya bisa dijual lewat Kasir.
 
 ## Data awal
