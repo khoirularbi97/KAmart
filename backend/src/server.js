@@ -60,7 +60,7 @@ const PRODUCTS_SQL = `
 const mapProduct = (r) => ({
   kode: r.kode, name: r.name, cat: r.cat, unit: r.unit, modal: r.modal, jual: r.jual,
   min: r.min_stock, online: r.online, img: r.img, stock: Number(r.stock || 0),
-  createdAt: r.created_at || null,
+  createdAt: r.created_at || null, archived: !!r.archived,
 });
 const mapPublicProduct = (r) => {
   const p = mapProduct(r);
@@ -182,7 +182,7 @@ async function createOrder({ items, source, customerName, customerLine, pay, slo
     const lines = [];
     for (const [kode, qty] of qtyByKode) {
       const p = byKode.get(kode);
-      if (!p || (!allowHidden && (!p.online || !master.catOnline(p.cat)))) throw bad('Produk ' + kode + ' tidak tersedia.');
+      if (!p || p.archived || (!allowHidden && (!p.online || !master.catOnline(p.cat)))) throw bad('Produk ' + kode + ' tidak tersedia.');
       if (Number(p.stock) < qty) throw bad('Stok ' + p.name + ' tinggal ' + Math.max(0, Number(p.stock)) + '.');
       lines.push({ kode, name: p.name, qty, price: p.jual, modal: p.modal });
     }
@@ -331,7 +331,7 @@ app.get('/api/products/:kode/photo', ah(async (req, res) => {
 
 /* Publik: katalog toko */
 app.get('/api/products', ah(async (req, res) => {
-  const { rows } = await db.query(PRODUCTS_SQL + ' WHERE p.online ORDER BY p.kode');
+  const { rows } = await db.query(PRODUCTS_SQL + ' WHERE p.online AND NOT p.archived ORDER BY p.kode');
   const now = new Date();
   const promos = promo.publicView(await loadPromos(db)).filter((p) => promo.promoAktif(p, now) || (p.mulai && new Date(p.mulai) > now));
   res.json({ products: rows.filter((r) => master.catOnline(r.cat)).map(mapPublicProduct), master: master.get(), promos });
@@ -728,8 +728,8 @@ admin.put('/products/:kode', ah(async (req, res) => {
   const modal = int(b.modal); const jual = int(b.jual); const min = int(b.min || 0);
   if (![modal, jual, min].every((n) => Number.isInteger(n) && n >= 0)) throw bad('Harga dan stok minimum harus angka 0 atau lebih.');
   const online = master.catOnline(cat) ? !!b.online : false;
-  const cur = await db.query('SELECT img FROM products WHERE kode = $1', [kode]);
-  if (b.isNew && cur.rowCount) throw new HttpError(409, 'Kode ' + kode + ' sudah dipakai.');
+  const cur = await db.query('SELECT img, archived FROM products WHERE kode = $1', [kode]);
+  if (b.isNew && cur.rowCount) throw new HttpError(409, 'Kode ' + kode + ' sudah dipakai' + (cur.rows[0].archived ? ' oleh produk di arsip. Pulihkan produk itu atau pakai kode lain.' : '.'));
   const oldImg = cur.rowCount ? cur.rows[0].img : '';
   // Foto baru dikirim sebagai data URL -> disimpan ke bucket Neon (atau database). '' = hapus foto.
   const incoming = typeof b.img === 'string' ? b.img : oldImg;
@@ -801,6 +801,34 @@ admin.delete('/expenses/:id', ah(async (req, res) => {
 
 /* Koreksi modal di transaksi yang sudah terjadi (mis. salah tulis modal).
  * body: { modal, month?: 'YYYY-MM' (kosong = semua), setProduct?: bool } */
+// Arsipkan / pulihkan produk. Riwayat pesanan, stok masuk, dan laporan tidak berubah.
+admin.post('/products/:kode/archive', ah(async (req, res) => {
+  const kode = str(req.params.kode, 40);
+  const archived = !!(req.body && req.body.archived);
+  const r = await db.query('UPDATE products SET archived = $2, updated_at = now() WHERE kode = $1 RETURNING kode', [kode, archived]);
+  if (!r.rowCount) throw new HttpError(404, 'Produk tidak ditemukan.');
+  res.json({ kode, archived });
+}));
+
+// Hapus permanen hanya untuk produk yang belum pernah dipakai (salah input).
+admin.delete('/products/:kode', ah(async (req, res) => {
+  const kode = str(req.params.kode, 40);
+  const cur = await db.query('SELECT img FROM products WHERE kode = $1', [kode]);
+  if (!cur.rowCount) throw new HttpError(404, 'Produk tidak ditemukan.');
+  const pakai = (await db.query(
+    `SELECT (SELECT count(*) FROM orders WHERE items @> $2::jsonb)::int AS pesanan,
+            (SELECT count(*) FROM stockin WHERE kode = $1)::int AS stok,
+            (SELECT count(*) FROM adjustments WHERE kode = $1)::int AS opname,
+            (SELECT count(*) FROM promos WHERE data::text LIKE '%' || to_json($1::text)::text || '%')::int AS promo`,
+    [kode, JSON.stringify([{ kode }])],
+  )).rows[0];
+  const alasan = [pakai.pesanan && pakai.pesanan + ' pesanan', pakai.stok && pakai.stok + ' stok masuk', pakai.opname && pakai.opname + ' penyesuaian stok', pakai.promo && pakai.promo + ' promo'].filter(Boolean);
+  if (alasan.length) throw new HttpError(409, 'Produk sudah dipakai di ' + alasan.join(', ') + '. Arsipkan saja supaya riwayatnya tetap utuh.');
+  if (cur.rows[0].img) await storage.removeImage(db, kode, cur.rows[0].img).catch((e) => console.error('Hapus foto gagal:', e.message));
+  await db.query('DELETE FROM products WHERE kode = $1', [kode]);
+  res.json({ deleted: kode });
+}));
+
 admin.post('/products/:kode/remodal', ah(async (req, res) => {
   const kode = str(req.params.kode, 40);
   const b = req.body || {};

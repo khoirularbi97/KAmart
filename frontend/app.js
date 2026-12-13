@@ -299,13 +299,13 @@ async function run(p,okMsg){try{const r=await p;if(okMsg)toast(okMsg);return r}c
 async function saveMaster(m,renames){const r=await run(api('PUT','/api/admin/master',{master:m,renames},true));S.master=r.master;if(r.moved)await loadAdmin();render();return r}
 async function loadPublic(){try{const r=await api('GET','/api/products');S.pub=r.products;if(r.master)S.master=r.master;S.pubPromos=r.promos||[];S.loaded.pub=true;S.netErr=navigator.onLine?'':'Kamu sedang offline. Katalog yang tampil mungkin bukan yang terbaru.'}catch(e){S.netErr=e.message}render()}
 async function loadMine(){loadMyTunai();const toks=ls.get('orders',[]);if(!toks.length){S.mine=[];return}try{const r=await api('POST','/api/orders/lookup',{tokens:toks});S.mine=r.orders;render()}catch(e){}}async function loadMyTunai(){const toks=ls.get('tunaiTok',[]);if(!toks.length){S.myTunai=[];return}try{const r=await api('POST','/api/tunai/lookup',{tokens:toks});S.myTunai=r.items;render()}catch(e){}}
-async function loadAdmin(){if(!S.token)return;try{const r=await api('GET','/api/admin/data',null,true);S.products=r.products;S.customers=r.customers;S.orders=r.orders;S.stockin=r.stockin;if(r.master)S.master=r.master;S.promos=r.promos||[];S.expenses=r.expenses||[];S.adjust=r.adjust||[];S.cashclose=r.cashclose||[];S.rutin=r.rutin||[];S.tunai=r.tunai||[];S.pengingat=r.pengingat||null;S.loaded.admin=true;S.netErr=''}catch(e){S.netErr=e.message}render()}
+async function loadAdmin(){if(!S.token)return;try{const r=await api('GET','/api/admin/data',null,true);S.arsip=(r.products||[]).filter(p=>p.archived);S.products=(r.products||[]).filter(p=>!p.archived);S.customers=r.customers;S.orders=r.orders;S.stockin=r.stockin;if(r.master)S.master=r.master;S.promos=r.promos||[];S.expenses=r.expenses||[];S.adjust=r.adjust||[];S.cashclose=r.cashclose||[];S.rutin=r.rutin||[];S.tunai=r.tunai||[];S.pengingat=r.pengingat||null;S.loaded.admin=true;S.netErr=''}catch(e){S.netErr=e.message}render()}
 async function loadQueue(){try{const r=await api('GET','/api/orders/queue');S.queue=r.orders;S.loaded.queue=true}catch(e){}render()}
 async function checkReg(){const n=S.co.name.trim();if(!n){S.reg=false;render();return}try{const r=await api('GET','/api/customers/check?name='+encodeURIComponent(n));S.reg=!!r.registered}catch(e){}render()}
 
 /* ---------- derived ---------- */
 const valid=()=>S.orders.filter(o=>(o.stage==null?0:o.stage)>=0);
-const prod=k=>S.products.find(p=>p.kode===k)||S.pub.find(p=>p.kode===k);
+const prod=k=>S.products.find(p=>p.kode===k)||S.pub.find(p=>p.kode===k)||(S.arsip||[]).find(p=>p.kode===k);
 function stockOf(k){const src=isShopView()?S.pub:S.products;const p=src.find(x=>x.kode===k)||prod(k);return p?(+p.stock||0):0}
 const sortedProducts=()=>S.products.slice().sort((a,b)=>String(a.kode).localeCompare(String(b.kode)));
 const profit=o=>(+o.total||0)-(+o.modalTotal||0);
@@ -1144,8 +1144,9 @@ function vKasir(){
 
 function vProduk(){
   if(loading())return '<div class="card empty">Memuat produk…</div>';
+  if(S.ptab==='arsip')return '<div class="stack">'+prodTabs()+arsipView()+'</div>';
   const list=sortedProducts();const f=S.pf,pg=pgSlice('produk',list,25);
-  return '<div class="stack">'+
+  return '<div class="stack">'+(f?'':prodTabs())+
    (f?'<form id="pForm" class="card stack" style="gap:12px"><div class="ch" style="margin:0"><div><h3>'+(f._edit?'Ubah produk':'Produk baru')+'</h3><p>Harga dalam rupiah</p></div><button type="button" class="btn3" data-act="pclose">Tutup</button></div><div class="fg">'+
      '<label class="f">Kode<input class="in" id="p-kode" data-bind="pf.kode" required value="'+esc(f.kode)+'"'+(f._edit?' readonly':'')+' placeholder="P003"></label>'+
      '<label class="f" style="grid-column:span 2">Nama produk<input class="in" id="p-name" data-bind="pf.name" required value="'+esc(f.name)+'"></label>'+
@@ -1160,9 +1161,33 @@ function vProduk(){
      :'<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="pnew">'+ic('plus',18,2.4)+'Tambah produk</button></div>')+
    '<div class="card"><div class="tbl"><table><thead><tr><th>Produk</th><th>Kategori</th><th>Modal</th><th>Jual</th><th>Untung</th><th>Sisa stok</th><th>Status</th><th>Online</th><th></th></tr></thead><tbody>'+
    (list.length?pg.rows.map(p=>{const st=stockOf(p.kode),low=st<=(+p.min||0),u=(+p.jual||0)-(+p.modal||0);
-     return '<tr><td><span style="display:flex;align-items:center;gap:10px">'+prodTile(p)+'<span><b>'+esc(p.name)+'</b><br><small style="color:var(--muted)">'+esc(p.kode)+'</small></span></span></td><td>'+esc(p.cat)+'</td><td class="num">'+rp(p.modal)+'</td><td class="num">'+rp(p.jual)+'</td><td class="num" style="color:var(--ok);font-weight:700">'+rp(u)+(p.jual?' · '+Math.round(u/p.jual*100)+'%':'')+'</td><td class="num"><b>'+st+'</b> '+esc(p.unit||'')+' <small style="color:var(--muted)">min '+(+p.min||0)+'</small></td><td><span class="pill-s '+(low?'ps-bad':'ps-ok')+'">'+(low?'Restock':'Aman')+'</span></td><td>'+(!catOnline(p.cat)?'<small style="color:var(--muted)">Kasir saja</small>':'<button class="btn3" data-online="'+esc(p.kode)+'">'+(p.online!==false?'Tampil':'Disembunyikan')+'</button>')+'</td><td><button class="btn3" data-edit="'+esc(p.kode)+'">Ubah</button></td></tr>'}).join('')
+     return '<tr><td><span style="display:flex;align-items:center;gap:10px">'+prodTile(p)+'<span><b>'+esc(p.name)+'</b><br><small style="color:var(--muted)">'+esc(p.kode)+'</small></span></span></td><td>'+esc(p.cat)+'</td><td class="num">'+rp(p.modal)+'</td><td class="num">'+rp(p.jual)+'</td><td class="num" style="color:var(--ok);font-weight:700">'+rp(u)+(p.jual?' · '+Math.round(u/p.jual*100)+'%':'')+'</td><td class="num"><b>'+st+'</b> '+esc(p.unit||'')+' <small style="color:var(--muted)">min '+(+p.min||0)+'</small></td><td><span class="pill-s '+(low?'ps-bad':'ps-ok')+'">'+(low?'Restock':'Aman')+'</span></td><td>'+(!catOnline(p.cat)?'<small style="color:var(--muted)">Kasir saja</small>':'<button class="btn3" data-online="'+esc(p.kode)+'">'+(p.online!==false?'Tampil':'Disembunyikan')+'</button>')+'</td><td><span style="display:flex;gap:6px;justify-content:flex-end">'+(S.pconf&&S.pconf.kode===p.kode?'<button class="btn3 dang" data-parsipok="'+esc(p.kode)+'">Ya, arsipkan</button><button class="btn3" data-pbatal="1">Batal</button>':'<button class="btn3" data-edit="'+esc(p.kode)+'">Ubah</button><button class="btn3" data-parsip="'+esc(p.kode)+'">Arsipkan</button>')+'</span></td></tr>'}).join('')
     :'<tr><td colspan="9" class="empty">Belum ada produk.</td></tr>')+'</tbody></table></div>'+pg.bar+'</div></div>';
 }
+
+/* ---------- Arsip produk ---------- */
+function prodTabs(){const n=(S.arsip||[]).length,t=S.ptab==='arsip'?'arsip':'aktif';
+  return '<div class="seg" role="group" aria-label="Daftar produk" style="align-self:flex-start">'+[['aktif','Aktif ('+S.products.length+')'],['arsip','Arsip ('+n+')']].map(([v,l])=>'<button type="button" class="sg'+(t===v?' on':'')+'" data-ptab="'+v+'" aria-pressed="'+(t===v)+'">'+l+'</button>').join('')+'</div>'}
+function arsipView(){const list=(S.arsip||[]).slice().sort((a,b)=>String(a.name).localeCompare(String(b.name)));const c=S.pconf;
+  return '<div class="card"><div class="ch"><div><h3>Produk diarsipkan</h3><p>Tidak tampil di toko online, Kasir, Stok, poster katalog, dan peringatan restock. Riwayat pesanan dan laporan tetap utuh.</p></div></div>'+
+   '<div class="tbl"><table><thead><tr><th>Produk</th><th>Kategori</th><th>Jual</th><th>Sisa stok</th><th></th></tr></thead><tbody>'+
+   (list.length?list.map(p=>'<tr><td><span style="display:flex;align-items:center;gap:10px">'+prodTile(p)+'<span><b>'+esc(p.name)+'</b><br><small style="color:var(--muted)">'+esc(p.kode)+'</small></span></span></td><td>'+esc(p.cat)+'</td><td class="num">'+rp(p.jual)+'</td><td class="num">'+(+p.stock||0)+' '+esc(p.unit||'')+'</td><td><span style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap">'+
+     (c&&c.kode===p.kode&&c.hapus?'<button class="btn3 dang" data-phapusok="'+esc(p.kode)+'">Ya, hapus permanen</button><button class="btn3" data-pbatal="1">Batal</button>':'<button class="btn3" data-ppulih="'+esc(p.kode)+'">Pulihkan</button><button class="btn3 dang" data-phapus="'+esc(p.kode)+'">Hapus permanen</button>')+'</span></td></tr>').join('')
+    :'<tr><td colspan="5" class="empty">Belum ada produk diarsipkan.</td></tr>')+'</tbody></table></div>'+
+   '<small style="color:var(--muted)">Hapus permanen hanya bisa untuk produk yang belum pernah dipakai di pesanan, stok masuk, penyesuaian stok, atau promo (mis. salah input).</small></div>'}
+document.addEventListener('click',async e=>{const t=e.target.closest('[data-ptab],[data-parsip],[data-parsipok],[data-ppulih],[data-phapus],[data-phapusok],[data-pbatal]');if(!t)return;const ds=t.dataset;
+  if(ds.ptab){S.ptab=ds.ptab;S.pconf=null;S.pf=null;render();return}
+  if(ds.pbatal){S.pconf=null;render();return}
+  if(ds.parsip){S.pconf={kode:ds.parsip};render();return}
+  if(ds.phapus){S.pconf={kode:ds.phapus,hapus:true};render();return}
+  if(S.busy)return;S.busy=true;
+  const nama=k=>{const x=prod(k);return x?x.name:k};
+  try{
+    if(ds.parsipok)await run(api('POST','/api/admin/products/'+encodeURIComponent(ds.parsipok)+'/archive',{archived:true},true),nama(ds.parsipok)+' diarsipkan');
+    if(ds.ppulih)await run(api('POST','/api/admin/products/'+encodeURIComponent(ds.ppulih)+'/archive',{archived:false},true),nama(ds.ppulih)+' dipulihkan');
+    if(ds.phapusok)await run(api('DELETE','/api/admin/products/'+encodeURIComponent(ds.phapusok),null,true),nama(ds.phapusok)+' dihapus permanen');
+  }catch(err){}
+  S.busy=false;S.pconf=null;await loadAdmin()});
 
 function vStok(){
   if(loading())return '<div class="card empty">Memuat stok…</div>';
@@ -1505,6 +1530,7 @@ async function saveProduct(){
   const f=S.pf;const kode=String(f.kode).trim().toUpperCase().replace(/[^A-Z0-9_-]/g,'');
   if(!kode||!String(f.name).trim()){toast('Kode dan nama wajib diisi');return}
   if(!f._edit&&S.products.some(p=>p.kode===kode)){toast('Kode '+kode+' sudah dipakai');return}
+  if(!f._edit&&(S.arsip||[]).some(p=>p.kode===kode)){toast('Kode '+kode+' dipakai produk di Arsip. Pulihkan produk itu atau pakai kode lain.');return}
   const body={isNew:!f._edit,name:String(f.name).trim(),cat:f.cat,unit:String(f.unit||'').trim(),modal:+f.modal||0,jual:+f.jual||0,min:+f.min||0,online:catOnline(f.cat)?!!f.online:false,img:f.img||''};
   if(body.img.length>1000000){toast('Foto terlalu besar, coba foto lain');return}
   try{await run(api('PUT','/api/admin/products/'+encodeURIComponent(kode),body,true),'Produk tersimpan');S.pf=null;await loadAdmin()}catch(e){}
