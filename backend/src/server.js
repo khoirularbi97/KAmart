@@ -329,6 +329,29 @@ app.get('/api/products/:kode/photo', ah(async (req, res) => {
   }
 }));
 
+/* Batas laju permintaan publik (K-01). Karyawan bisa berbagi satu alamat IP (Wi-Fi pabrik),
+   jadi batas per IP longgar, sedangkan batas per IP + nama lebih ketat. Nilai bisa diatur lewat .env. */
+const envInt = (k, d) => (Number.isInteger(+process.env[k]) && +process.env[k] > 0 ? +process.env[k] : d);
+function batasLaju(nama, perIp, perNama, menit, pesan) {
+  const hits = new Map(), win = menit * 60 * 1000;
+  const hit = (k, now) => { let h = hits.get(k); if (!h || h.reset < now) { h = { n: 0, reset: now + win }; hits.set(k, h); } h.n += 1; return h.n; };
+  return (req, res, next) => {
+    const now = Date.now(), ip = req.ip || 'x';
+    const orang = String((req.body && req.body.customerName) || '').trim().toLowerCase().slice(0, 60);
+    if (hits.size > 10000) for (const [k, v] of hits) if (v.reset < now) hits.delete(k);
+    const nIp = hit(nama + '|' + ip, now), nOrang = orang ? hit(nama + '|' + ip + '|' + orang, now) : 0;
+    if (nIp > perIp || nOrang > perNama) {
+      res.set('Retry-After', String(Math.ceil(win / 1000)));
+      return res.status(429).json({ error: pesan });
+    }
+    next();
+  };
+}
+const batasPesanan = batasLaju('pesanan', envInt('ORDER_LIMIT_IP', 30), envInt('ORDER_LIMIT_NAME', 5), 10,
+  'Terlalu banyak pesanan dalam waktu singkat. Coba lagi beberapa menit lagi.');
+const batasTunai = batasLaju('tunai', envInt('TUNAI_LIMIT_IP', 20), envInt('TUNAI_LIMIT_NAME', 3), 10,
+  'Terlalu banyak pengajuan tarik/setor tunai. Coba lagi beberapa menit lagi.');
+
 /* Publik: katalog toko */
 app.get('/api/products', ah(async (req, res) => {
   const { rows } = await db.query(PRODUCTS_SQL + ' WHERE p.online AND NOT p.archived ORDER BY p.kode');
@@ -350,7 +373,7 @@ app.get('/api/customers/check', ah(async (req, res) => {
 }));
 
 /* Publik: buat pesanan */
-app.post('/api/orders', ah(async (req, res) => {
+app.post('/api/orders', batasPesanan, ah(async (req, res) => {
   const b = req.body || {};
   const customerName = str(b.customerName, 60);
   if (!customerName) throw bad('Isi nama dulu.');
@@ -470,7 +493,7 @@ async function buatTunai(q, b, source) {
     [id, code, jenis, source, nama, str(b.customerLine, 60), slot, nominal, gratis ? 0 : fee, bedaBank ? cfg.biayaBeda : 0, tujuan, status, gratis, str(b.note, 140), token, status === 2 ? new Date() : null, rekening, cara]);
   return { row: r.rows[0], token };
 }
-app.post('/api/tunai', ah(async (req, res) => {
+app.post('/api/tunai', batasTunai, ah(async (req, res) => {
   const { row, token } = await buatTunai(db, req.body || {}, 'online');
   res.status(201).json({ item: mapTunaiPublic(row), token });
   pushAdmins({ title: (row.jenis === 'tarik' ? 'Tarik tunai ' : 'Setor tunai ') + rp(row.nominal) + ' · ' + row.customer_name, body: 'Ambil: ' + row.slot + (row.jenis === 'tarik' ? ' · cek transfer masuk ' + rp(row.nominal + row.fee) : ''), tag: 'tt-' + row.code, url: '/#tunai' })
