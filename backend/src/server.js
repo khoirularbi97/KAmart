@@ -295,6 +295,18 @@ async function createOrder({ items, source, customerName, customerLine, pay, slo
 const app = express();
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
+/* Header keamanan untuk semua respons API (K-04). API hanya mengirim JSON/gambar, jadi CSP paling ketat. */
+app.use((req, res, next) => {
+  res.set({
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'no-referrer',
+    'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
+    'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  });
+  next();
+});
 app.use(express.json({ limit: '3mb' }));
 
 const origins = (process.env.CORS_ORIGIN || '').split(',').map((s) => s.trim()).filter(Boolean);
