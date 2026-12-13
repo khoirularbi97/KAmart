@@ -1,0 +1,52 @@
+name: Mutu dan keamanan
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint-audit:
+    name: Linter + audit dependensi
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: ESLint (standar kode tim)
+        run: npm run lint
+      - name: npm audit backend (gagal bila ada kerentanan tinggi)
+        working-directory: backend
+        run: npm audit --omit=dev --audit-level=high
+
+  uji-api:
+    name: Uji otomatis API + cakupan
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: uji
+          POSTGRES_DB: kamart_uji
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:uji@localhost:5432/kamart_uji
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm ci --omit=dev
+        working-directory: backend
+      - name: Jalankan uji API (fungsional, kontrol akses, injeksi SQL, batas laju)
+        run: bash tests/run-api.sh
+      - name: Periksa target cakupan (baris >= 70%)
+        run: node -e "const p=require('./tests/coverage/coverage-summary.json').total.lines.pct;console.log('Cakupan baris:',p+'%');if(p<70)process.exit(1)"

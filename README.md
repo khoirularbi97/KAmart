@@ -375,3 +375,9 @@ Jika Tutup kasir tanggal itu sudah disimpan, aplikasi mengingatkan untuk membuka
 - **Cara bayar tarik tunai**: tiap rekening di Master → Layanan tunai bisa dicentang *Bisa dibayar dengan scan QR Terima Transfer* (mis. Livin' Mandiri). Pembeli memilih *Scan QR dari admin* (admin membuat QR Terima Transfer di Livin' dengan nominal & kode TT yang bisa disalin dari antrian) atau *Transfer manual* (tombol Salin nomor rekening & Salin nominal). Rekening tanpa centang QR selalu transfer manual.
 - **Pengaturan** di *Kelola Master → Layanan tunai*: aktif di toko online, daftar rekening/e-wallet tujuan yang bisa dipilih pembeli (pakai rekening pribadi, **bukan QRIS merchant**), jam layanan, batas harian per orang, gratis biaya bila belanja ≥ X, biaya transfer beda bank, dan tabel tarif bertingkat (nominal tertinggi = batas per transaksi).
 - Kas layanan tunai terpisah dari laci toko (tidak masuk Tutup kasir maupun omzet). Tabel `cash_services` dibuat otomatis. Endpoint: `POST /api/tunai`, `POST /api/tunai/lookup`, `POST /api/admin/tunai`, `PATCH /api/admin/tunai/:id`.
+
+## Mutu kode dan pengujian otomatis
+
+- `npm ci && npm run lint` di root: ESLint dengan standar tim (`eslint.config.js`).
+- `DATABASE_URL=<database uji kosong> npm run test:api`: uji fungsional API, kontrol akses, injeksi SQL, dan batas laju, sekaligus mengukur cakupan uji backend (target baris ≥ 70%).
+- GitHub Actions (`.github/workflows/mutu.yml`) menjalankan linter, `npm audit` backend, dan uji API pada setiap push ke `main` dan setiap Pull Request.

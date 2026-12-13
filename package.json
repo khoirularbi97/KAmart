@@ -1,0 +1,15 @@
+{
+  "name": "kamart-mutu",
+  "private": true,
+  "description": "Alat mutu kode KAmart (linter). Aplikasi ada di backend/ dan frontend/.",
+  "scripts": {
+    "lint": "eslint backend/src frontend/app.js frontend/sw.js frontend/config.js",
+    "test:api": "bash tests/run-api.sh"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.39.1",
+    "c8": "10.1.3",
+    "eslint": "9.39.1",
+    "globals": "16.5.0"
+  }
+}
