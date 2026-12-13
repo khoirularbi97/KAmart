@@ -1,6 +1,6 @@
 /* Service worker KAmart.
  * Naikkan VERSION setiap rilis supaya HP pembeli mengambil file terbaru. */
-const VERSION = 'kamart-v60';
+const VERSION = 'kamart-v61';
 const SHELL = [
   '/',
   '/styles.css',

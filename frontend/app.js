@@ -2082,7 +2082,7 @@ const RUTIN=[
   {id:'server',t:'Perawatan server VPS',d:'sudo apt update && sudo apt upgrade, lalu pm2 restart kamart-api; cek pm2 logs kamart-api --lines 50 dan gembok HTTPS.'}]},
  {p:'Q',t:'Tiga bulanan',sub:'Sekali per kuartal',items:[
   {id:'neon',t:'Cek kuota & batas pemulihan database Neon',d:'Pastikan pemakaian masih jauh dari batas paket.'},
-  {id:'password',t:'Ganti password admin KAmart',d:'Di file .env VPS (ADMIN_PASSWORD), lalu restart.'},
+  {id:'password',t:'Ganti password admin KAmart',d:'Di VPS: npm run hash-password, isi ADMIN_PASSWORD_HASH di .env, lalu restart.'},
   {id:'cadangan',t:'Uji file cadangan',d:'Buka Excel hasil export dan pastikan datanya lengkap.'}]},
  {p:'Y',t:'Tahunan',sub:'Sekali setahun',items:[
   {id:'domain',t:'Perpanjang domain scurebot.site',d:'Isi tanggal habisnya di Pengingat di bawah supaya diingatkan otomatis.'},
