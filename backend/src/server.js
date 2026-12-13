@@ -1311,7 +1311,6 @@ admin.post('/push/test', ah(async (req, res) => {
 app.use('/api/admin', admin);
 
 app.use((req, res) => res.status(404).json({ error: 'Alamat API tidak ditemukan.' }));
-// eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {
   if (err.type === 'entity.too.large') return res.status(413).json({ error: 'Data terlalu besar.' });
   if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Format data tidak valid.' });

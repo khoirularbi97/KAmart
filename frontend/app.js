@@ -53,7 +53,7 @@ const S={products:[],customers:[],orders:[],stockin:[],promos:[],expenses:[],adj
   view:'toko',cat:'Semua',cart:{},co:Object.assign({name:'',line:'',slot:'Istirahat 12.00',pay:'QRIS',note:''},ls.get('me',{})),
   k:{cart:{},buyer:'',method:'Tunai',cash:0},receipt:null,confirm:null,
   pf:null,sf:{date:(d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'))(new Date()),kode:'',qty:'',harga:'',tempat:'',sumber:'laci'},
-  xp:null,cf:{name:'',line:'',wa:''},month:mk(new Date()),kfilter:'Belum',lastPlaced:null,busy:false,q:'',qrisFor:null,qrisStatic:false,layout:ls.get('layout','auto'),compact:ls.get('compact',false),mine:[],placed:null,placedDl:'',alerts:[],alerted:new Set(),ns:ls.get('ns',{sound:true,push:false}),
+  xp:null,cf:{name:'',line:'',wa:''},month:mk(new Date()),kfilter:'Belum',lastPlaced:null,busy:false,q:'',qrisFor:null,qrisStatic:false,layout:ls.get('layout','auto'),compact:ls.get('compact',false),placed:null,placedDl:'',alerts:[],alerted:new Set(),ns:ls.get('ns',{sound:true,push:false}),
   token:ls.get('token',null),pub:[],mine:[],queue:[],reg:false,netErr:'',lg:{user:'',pass:'',err:''}};
 /* ---------- data master (bisa diubah di menu Kelola Master) ---------- */
 const MASTER_DEFAULT={
@@ -261,8 +261,6 @@ function promoBadge(p){const pp=promoPrice(p),b=actPromos().find(q=>q.tipe==='bu
   if(pp!=null&&+p.jual)return '<span class="pbadge">-'+Math.max(1,Math.round((1-pp/p.jual)*100))+'%</span>';
   if(b)return '<span class="pbadge">'+esc(bundleText(b))+'</span>';
   const bo=actPromos().find(q=>q.tipe==='bonus'&&q.kode===p.kode);return bo?'<span class="pbadge">Bonus '+esc((prod(bo.bonusKode)||{}).name||bo.bonusKode)+'</span>':''}
-function promoStrip(){const a=actPromos().filter(p=>p.tipe!=='voucher'&&p.tipe!=='flash');if(!a.length)return '';
-  return '<div class="pstrip" aria-label="Promo">'+a.map(p=>'<span class="pchip">'+ic('money',14)+'<span>'+esc(promoDesc(p))+'</span></span>').join('')+'</div>'}
 function sumRows(hp){return '<div class="li" style="border:0;padding:2px 0"><span style="color:var(--muted)">Subtotal</span><span class="num">'+rp(hp.subtotal)+'</span></div>'+
   hp.diskon.map(d=>'<div class="li" style="border:0;padding:2px 0;color:var(--ok)"><span>'+esc(d.nama)+'</span><span class="num">−'+rp(d.nilai)+'</span></div>').join('')+
   (hp.bonus||[]).map(b=>'<div class="li" style="border:0;padding:2px 0;color:var(--ok)"><span>Bonus '+b.qty+'× '+esc(b.name)+'</span><span>Gratis</span></div>').join('')}
@@ -283,9 +281,7 @@ document.addEventListener('click',async e=>{const a=e.target.closest('[data-vapp
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target&&/-vin$/.test(e.target.id||'')){e.preventDefault();const b=document.querySelector('[data-vapply="'+e.target.id.replace(/-vin$/,'')+'"]');if(b)b.click()}});
 
 /* ---------- data layer ---------- */
-const COLS=['products','customers','orders','stockin','promos','expenses','adjust','cashclose','rutin','tunai'];
 function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>{t.hidden=true},2600)}
-function dbErr(e){toast(e&&e.code==='quota_exceeded'?'Penyimpanan penuh. Hapus data lama dulu.':'Gagal menyimpan, coba lagi.')}
 const API=(window.KAMART_API_BASE||'').replace(/\/$/,'');
 async function api(method,path,body,auth){
   const h={'Content-Type':'application/json'};if(auth&&S.token)h.Authorization='Bearer '+S.token;
@@ -309,7 +305,6 @@ const prod=k=>S.products.find(p=>p.kode===k)||S.pub.find(p=>p.kode===k)||(S.arsi
 function stockOf(k){const src=isShopView()?S.pub:S.products;const p=src.find(x=>x.kode===k)||prod(k);return p?(+p.stock||0):0}
 const sortedProducts=()=>S.products.slice().sort((a,b)=>String(a.kode).localeCompare(String(b.kode)));
 const profit=o=>(+o.total||0)-(+o.modalTotal||0);
-const isCust=n=>S.customers.find(c=>c.name.trim().toLowerCase()===String(n).trim().toLowerCase());
 // Tagihan: semua kasbon yang belum lunas + pesanan yang sudah diambil (Selesai) tapi belum dibayar
 const unpaidKasbon=()=>valid().filter(o=>!o.paid&&(o.pay==='Kasbon'||o.stage===3));
 const activeCount=()=>valid().filter(o=>o.stage<2).length;
@@ -801,7 +796,8 @@ function posterHtml(){const P=S.poster;
    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn2" data-act="postersave"'+(P.url?'':' disabled')+'>Unduh PNG</button><button class="btn" data-act="postershare"'+(P.url?'':' disabled')+'>Bagikan ke WA</button></div>'+
    (P.kind==='katalog'&&katPages(P)>1?'<button class="btn2" data-act="katsaveall"'+(P.url?'':' disabled')+'>Unduh semua '+katPages(P)+' halaman</button>':'')+
    '<button class="btn3" data-act="postertext" style="align-self:center">Salin teks '+(P.kind==='katalog'?'katalog':'promo')+' untuk caption</button></div></div>'}
-async function copyText(t){try{await navigator.clipboard.writeText(t);toast('Teks promo disalin')}catch(e){prompt('Salin teks ini:',t)}}
+/* Salin teks ke clipboard. Jika clipboard ditolak browser: pakai kotak #rcpt (struk) bila ada, selain itu jendela salin manual. */
+async function copyText(t,okMsg){try{await navigator.clipboard.writeText(t);toast(okMsg||'Tersalin. Tempel di WhatsApp.')}catch(e){const el=document.getElementById('rcpt');if(el&&el.value===t){el.hidden=false;el.select();toast('Salin manual dari kotak teks.')}else prompt('Salin teks ini:',t)}}
 document.addEventListener('click',async e=>{const t=e.target.closest('[data-bprod],[data-bvouch],[data-bgo],[data-bdot],[data-prposter],[data-prposterall],[data-pfmt],[data-act^="poster"],[data-act^="kat"]');if(!t)return;const d=t.dataset;
   if(d.bdot!=null){const tr=document.getElementById('btrack');if(tr)tr.scrollTo({left:+d.bdot*tr.clientWidth,behavior:'smooth'});return}
   if(d.bprod){const p=prod(d.bprod);S.q=p?p.name:'';S.cat='Semua';render();const k=document.getElementById('katalog');if(k)k.scrollIntoView({behavior:'smooth',block:'start'});return}
@@ -954,7 +950,6 @@ function vMaster(){
     '<div class="mtabs" role="tablist">'+MTABS.map(([id,t])=>'<button class="sg'+(tab===id?' on':'')+'" role="tab" aria-selected="'+(tab===id)+'" data-mtab="'+id+'">'+t+'</button>').join('')+'</div>'+
     body+'</div>';
 }
-function mfGet(path){return path.split('.').reduce((o,k)=>o==null?o:o[k],S.mf)}
 function mfSet(path,val){const ks=path.split('.'),last=ks.pop();const o=ks.reduce((x,k)=>x[k],S.mf);o[last]=val}
 document.addEventListener('input',e=>{const t=e.target;if(!t.dataset||!t.dataset.mf||!S.mf)return;
   mfSet(t.dataset.mf,t.type==='checkbox'?t.checked:t.type==='number'?(t.value===''?'':+t.value):t.value);
@@ -1409,7 +1404,6 @@ function placedHtml(){const o=S.placed;
   '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%"><button class="btn2" data-act="dlplaced" style="justify-content:center">Unduh struk</button><button class="btn" data-act="closeplaced">Lihat antrian</button></div></div></div>'}
 
 /* ---------- actions ---------- */
-async function copyText(t){try{await navigator.clipboard.writeText(t);toast('Tersalin. Tempel di WhatsApp.')}catch(e){const el=document.getElementById('rcpt');if(el){el.hidden=false;el.select()}toast('Salin manual dari kotak teks.')}}
 function setBind(path,val){const[a,b]=path.split('.');if(b)S[a][b]=val;else S[a]=val}
 document.addEventListener('input',e=>{const t=e.target,b=t.dataset&&t.dataset.bind;if(!b)return;const val=t.type==='checkbox'?t.checked:t.value;setBind(b,val);
   if(b==='sf.kode'){const p=prod(val);if(p)S.sf.harga=p.modal}
@@ -1506,8 +1500,6 @@ imgInput.addEventListener('change',async()=>{const f=imgInput.files&&imgInput.fi
   S.imgBusy=false;imgInput.value='';render()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&(S.receipt||S.placed||S.qrisFor||S.poster||S.remodal)){S.receipt=null;S.placed=null;S.qrisFor=null;S.remodal=null;closePoster();render()}});
 
-function orderBody(lines,extra,hp){const its=hp?hp.items.map(l=>{const o={kode:l.kode,name:l.name,qty:l.qty,price:l.price,modal:l.modal};if(l.normal!==l.price){o.normal=l.normal;o.promoId=l.promoId}if(l.bonus)o.bonus=true;return o}):lines;const sub=sum(its,l=>l.qty*l.price),vd=hp&&hp.diskon.find(d=>d.tipe==='voucher');
-  return Object.assign({createdAt:new Date().toISOString(),items:its,subtotal:sub,total:hp?hp.total:sub,diskon:hp?hp.diskon:[],voucher:vd?vd.voucher:'',modalTotal:sum(its,l=>l.qty*l.modal)},extra)}
 async function placeOrder(){
   const lines=cartLines(S.cart,S.pub);const name=S.co.name.trim();
   if(!lines.length)return;if(!name){toast('Isi nama dulu');const el=document.getElementById('co-name');if(el)el.focus();return}
@@ -1845,6 +1837,7 @@ async function exportXlsx(spec){await loadLib('xlsx');const X=window.XLSX,wb=X.u
   const buf=X.write(wb,{bookType:'xlsx',type:'array'});
   await saveFile(xFile(spec,'xlsx'),new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}))}
 
+// eslint-disable-next-line no-control-regex -- sengaja: font standar jsPDF hanya mendukung Latin-1 (\x00-\xFF)
 const pdfSafe=s=>String(s).replace(/[−–—]/g,'-').replace(/→/g,'->').replace(/[‘’]/g,"'").replace(/[“”]/g,'"').replace(/…/g,'...').replace(/[^\x00-\xFF]/g,'');
 let xLogo=null;
 async function logoData(){if(xLogo!==null)return xLogo;try{const im=new Image();im.src='logo.png';await im.decode();const c=document.createElement('canvas');c.width=c.height=96;const g=c.getContext('2d');g.beginPath();g.arc(48,48,48,0,Math.PI*2);g.clip();g.drawImage(im,0,0,96,96);xLogo=c.toDataURL('image/png')}catch(e){xLogo=''}return xLogo}
