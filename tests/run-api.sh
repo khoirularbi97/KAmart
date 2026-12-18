@@ -30,6 +30,7 @@ mulai 100000
 node "$ROOT/tests/api/fixture.js"
 node "$ROOT/tests/api/tambahan.js" || GAGAL=1
 node "$ROOT/tests/api/akses.js" || GAGAL=1
+node "$ROOT/tests/api/nota.js" || GAGAL=1
 berhenti
 mulai ""          # batas laju bawaan
 node "$ROOT/tests/api/batas.js" || GAGAL=1
