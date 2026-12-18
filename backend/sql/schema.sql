@@ -210,3 +210,44 @@ ALTER TABLE products ALTER COLUMN created_at SET DEFAULT now();
 
 -- Produk diarsipkan: hilang dari toko, kasir, dan daftar produk, tetapi riwayatnya tetap.
 ALTER TABLE products ADD COLUMN IF NOT EXISTS archived BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- Nota pembelian: satu struk belanja = satu nota berisi satu atau lebih baris stok masuk.
+-- Ongkir dan diskon nota dibagi ke baris sesuai nilainya; stockin.harga = harga modal per unit sesudah
+-- pembagian itu, stockin.harga_struk = harga per unit yang tertulis di struk.
+CREATE TABLE IF NOT EXISTS purchases (
+  id          SERIAL PRIMARY KEY,
+  kode        TEXT NOT NULL UNIQUE,
+  date        DATE NOT NULL,
+  supplier    TEXT NOT NULL DEFAULT '',
+  ref         TEXT NOT NULL DEFAULT '',
+  ongkir      INTEGER NOT NULL DEFAULT 0 CHECK (ongkir >= 0),
+  diskon      INTEGER NOT NULL DEFAULT 0 CHECK (diskon >= 0),
+  sumber      TEXT NOT NULL DEFAULT '',
+  catatan     TEXT NOT NULL DEFAULT '',
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS purchases_date ON purchases (date DESC);
+ALTER TABLE stockin ADD COLUMN IF NOT EXISTS purchase_id INTEGER REFERENCES purchases(id) ON DELETE SET NULL;
+ALTER TABLE stockin ADD COLUMN IF NOT EXISTS harga_struk INTEGER;
+CREATE INDEX IF NOT EXISTS stockin_purchase ON stockin (purchase_id);
+-- Penghitung nomor nota per tanggal, supaya nomor nota yang dihapus tidak dipakai ulang.
+CREATE TABLE IF NOT EXISTS nota_seq (date DATE PRIMARY KEY, n INTEGER NOT NULL);
+
+-- Data lama: stok masuk yang belum punya nota dikelompokkan per (tanggal, tempat beli, sumber uang) menjadi satu nota.
+DO $$
+DECLARE g RECORD; pid INTEGER; pre TEXT; n INTEGER;
+BEGIN
+  FOR g IN SELECT date, tempat, sumber, MIN(id) AS mid FROM stockin WHERE purchase_id IS NULL
+           GROUP BY date, tempat, sumber ORDER BY date, MIN(id) LOOP
+    pre := 'NB-' || to_char(g.date, 'YYYYMMDD') || '-';
+    INSERT INTO nota_seq (date, n)
+      VALUES (g.date, (SELECT COALESCE(MAX(NULLIF(regexp_replace(substr(kode, length(pre) + 1), '\D', '', 'g'), '')::int), 0) + 1
+                       FROM purchases WHERE kode LIKE pre || '%'))
+      ON CONFLICT (date) DO UPDATE SET n = nota_seq.n + 1 RETURNING nota_seq.n INTO n;
+    INSERT INTO purchases (kode, date, supplier, sumber) VALUES (pre || lpad(n::text, 2, '0'), g.date, g.tempat, g.sumber)
+      RETURNING id INTO pid;
+    UPDATE stockin SET purchase_id = pid, harga_struk = COALESCE(harga_struk, harga)
+      WHERE purchase_id IS NULL AND date = g.date AND tempat = g.tempat AND sumber = g.sumber;
+  END LOOP;
+END $$;
