@@ -922,12 +922,21 @@ admin.post('/products/:kode/remodal', ah(async (req, res) => {
 
 /* ---------- Checklist rutin & pengingat ---------- */
 const PENGINGAT_DEF = { kasir: true, jamKasir: '21:00', opname: true, bulanan: true, domain: '', vps: '' };
+/* Pengaturan di-cache di memori: hanya server ini yang menulis tabel settings (lewat setSetting),
+   jadi cache selalu sama dengan database. Tanpa cache, pengecekan pengingat tiap menit membuat
+   database Neon tidak pernah tidur (scale to zero) dan kuota compute gratis habis di pertengahan bulan. */
+const settingCache = new Map();
 async function getSetting(key, def) {
-  const r = await db.query('SELECT value FROM settings WHERE key = $1', [key]);
-  return Object.assign({}, def, r.rows[0] ? r.rows[0].value : {});
+  if (!settingCache.has(key)) {
+    const r = await db.query('SELECT value FROM settings WHERE key = $1', [key]);
+    settingCache.set(key, r.rows[0] ? r.rows[0].value : {});
+  }
+  return Object.assign({}, def, JSON.parse(JSON.stringify(settingCache.get(key))));
 }
 async function setSetting(key, value) {
+  settingCache.delete(key);
   await db.query('INSERT INTO settings (key, value, updated_at) VALUES ($1, $2, now()) ON CONFLICT (key) DO UPDATE SET value = $2, updated_at = now()', [key, JSON.stringify(value)]);
+  settingCache.set(key, JSON.parse(JSON.stringify(value)));
 }
 // Buku panduan admin (PDF) hanya untuk admin yang sudah masuk.
 admin.get('/panduan', (req, res) => {
@@ -1013,11 +1022,14 @@ admin.put('/pengingat', ah(async (req, res) => {
 }));
 /* Penjadwal sederhana (cek tiap menit, waktu WIB). Catatan kirim disimpan supaya tidak dobel setelah restart. */
 function wib() { const d = new Date(Date.now() + 7 * 3600e3); return { ymd: d.toISOString().slice(0, 10), ym: d.toISOString().slice(0, 7), hm: d.toISOString().slice(11, 16), day: d.getUTCDate(), last: new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate() }; }
+let kasirDicek = '';
 async function cekPengingat() {
   if (!PUSH_ON) return;
   const p = await getSetting('pengingat', PENGINGAT_DEF); const log = await getSetting('pengingat_log', {}); const t = wib(); const kirim = [];
   const once = (id, key, payload) => { if (log[id] !== key) { log[id] = key; kirim.push(payload); } };
-  if (p.kasir && t.hm >= p.jamKasir && t.hm < '23:59') {
+  // Cek tutup kasir paling banyak sekali sehari (bukan tiap menit), supaya database bisa tidur.
+  if (p.kasir && t.hm >= p.jamKasir && t.hm < '23:59' && log.kasir !== t.ymd && kasirDicek !== t.ymd) {
+    kasirDicek = t.ymd;
     const r = await db.query('SELECT 1 FROM cashclose WHERE date = $1', [t.ymd]);
     if (!r.rowCount) once('kasir', t.ymd, { title: 'Belum tutup kasir hari ini', body: 'Hitung uang di laci dan cocokkan dengan catatan penjualan tunai.', tag: 'rutin-kasir', url: '/#kasir' });
   }
