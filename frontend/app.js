@@ -1968,7 +1968,8 @@ const tipeOf=o=>(payInfo(o.pay)||{}).tipe||(o.pay==='Tunai'?'tunai':o.pay==='Kas
 function ccInit(date){date=date||ymd(new Date());if(S.cc&&S.cc.date===date)return S.cc;
   const saved=(S.cashclose||[]).find(x=>String(x.date).slice(0,10)===date),last=(S.cashclose||[]).filter(x=>String(x.date).slice(0,10)<date).sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0];
   S.cc=saved?{date,modal:String(saved.modal),keluar:saved.keluar?String(saved.keluar):'',ketKeluar:saved.ketKeluar||'',kasbonTunai:saved.kasbon>0||!ccData(date).kasbonL.length,pec:Object.fromEntries(Object.entries(saved.pecahan||{}).map(([k,v])=>[k,String(v)])),catatan:saved.catatan||'',add:{},saved:true}
-    :{date,modal:last?String(last.modal):'',keluar:'',ketKeluar:'',kasbonTunai:true,pec:{},catatan:'',add:{},saved:false};
+    // Modal awal hari ini = total uang yang dihitung di laci saat tutup kasir terakhir sebelum tanggal ini.
+    :{date,modal:last?String(+last.fisik||0):'',modalDari:last?String(last.date).slice(0,10):'',keluar:'',ketKeluar:'',kasbonTunai:true,pec:{},catatan:'',add:{},saved:false};
   return S.cc}
 function ccData(date){const ok=valid().filter(o=>o.paid&&o.stage>=0&&payDay(o)===date);
   return{tunaiL:ok.filter(o=>tipeOf(o)==='tunai'),kasbonL:ok.filter(o=>tipeOf(o)==='kasbon'||tipeOf(o)==='manual'),qrisL:ok.filter(o=>!['tunai','kasbon','manual'].includes(tipeOf(o))),
@@ -2016,6 +2017,7 @@ function vTutupKasir(){let cpg;const c=ccInit(S.cc&&S.cc.date),hist=(S.cashclose
    '<div class="stack" style="gap:16px"><div class="card stack" style="gap:12px"><div class="ch" style="margin:0"><div><h3>Tutup kasir</h3><p>Hitung uang di laci, bandingkan dengan catatan</p></div>'+(c.saved?'<span class="pill-s ps-ok">Tersimpan</span>':'')+'</div>'+
     '<label class="f">Tanggal<input class="in" type="date" id="cc-date" value="'+esc(c.date)+'" max="'+ymd(new Date())+'"></label>'+
     '<div class="grid g2" style="gap:10px"><label class="f">Modal awal laci (Rp)'+num('cc-modal','modal',c.modal)+'</label><label class="f">Uang keluar lainnya (Rp)'+num('cc-keluar','keluar',c.keluar)+'</label></div>'+
+    (!c.saved&&c.modalDari?'<small id="cc-modal-info" style="color:var(--muted)">Modal awal otomatis dari uang di laci saat tutup kasir '+esc(tglPanjang(c.modalDari))+'. Ubah kalau ada uang yang diambil atau ditambah sebelum buka.</small>':'')+
     '<label class="f">Keterangan uang keluar<input class="in" id="cc-ket" data-cc="ketKeluar" value="'+esc(c.ketKeluar)+'" placeholder="mis. beli es batu, gas (belanja stok tidak perlu, sudah otomatis)"></label>'+
     (ccData(c.date).kasbonL.length?'<label class="f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="cc-kb" data-cck="1"'+(c.kasbonTunai?' checked':'')+'> Pelunasan bayar nanti / kasbon hari ini dibayar tunai (masuk laci)</label>':'')+
     '<div><p class="lbl" style="margin:4px 0 8px;font-weight:700;font-size:13px">Hitung uang di laci</p><div class="pec">'+PECAHAN.map(p=>'<label class="pc"><span>'+rp(p).replace('Rp','')+'</span>'+num('cc-p'+p,'pec.'+p,c.pec[p],'lembar')+'<small id="cc-s'+p+'" class="num">'+(+c.pec[p]?rp(p*(+c.pec[p])):'')+'</small></label>').join('')+
