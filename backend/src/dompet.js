@@ -95,7 +95,7 @@ module.exports = function daftarDompet({ admin, db, ah, bad, str, int, HttpError
     const id = await walletAda(req.params.id);
     const cur = (await db.query('SELECT laci FROM wallets WHERE id = $1', [id])).rows[0];
     if (cur.laci) throw bad('Dompet laci kasir tidak bisa dihapus.');
-    const pakai = await db.query("SELECT (SELECT count(*) FROM wallet_tx WHERE dari = $1 OR ke = $1)::int + (SELECT count(*) FROM stockin WHERE sumber = 'w:' || $1::text)::int AS n", [id]);
+    const pakai = await db.query("SELECT (SELECT count(*) FROM wallet_tx WHERE dari = $1 OR ke = $1)::int + (SELECT count(*) FROM stockin WHERE sumber = 'w:' || $1::text)::int + (SELECT count(*) FROM expenses WHERE sumber = 'w:' || $1::text)::int AS n", [id]);
     if (pakai.rows[0].n) throw new HttpError(409, 'Dompet ini sudah punya catatan. Nonaktifkan saja supaya riwayatnya tetap ada.');
     await db.query('DELETE FROM wallets WHERE id = $1', [id]);
     res.json({ ok: true });

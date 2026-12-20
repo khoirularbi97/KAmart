@@ -1378,6 +1378,7 @@ function dompetHitung(){const D=S.dompet;if(!D)return null;const W=D.wallets,byI
   const M=[],add=(w,date,n,ket,src,x)=>{if(n)M.push(Object.assign({w:w?String(w):'',date,n,ket,src,at:0},x||{}))};
   valid().filter(o=>o.paid&&o.stage>=0).forEach(o=>{const pi=payInfo(o.pay)||{};add(metodeW[o.pay],payDay(o),+o.total||0,'Penjualan'+(o.code?' #'+o.code:'')+' · '+(pi.label||o.pay),'jual',{metode:o.pay})});
   notaGroups(S.stockin).forEach(g=>{const w=g.sumber==='laci'?(laci&&laci.id):/^w:\d+$/.test(g.sumber)?g.sumber.slice(2):null;if(w)add(w,g.date,-g.total,'Belanja '+(g.kode||'stok')+(g.tempat?' · '+g.tempat:''),'belanja')});
+  (S.expenses||[]).forEach(x=>{const s=x.sumber||'',w=s==='laci'?(laci&&laci.id):/^w:\d+$/.test(s)?s.slice(2):null;if(w)add(w,String(x.date).slice(0,10),-(+x.jumlah||0),'Pengeluaran · '+(x.ket||''),'belanja')});
   (S.tunai||[]).filter(t=>t.status===2).forEach(t=>{const d=ymd(new Date(t.doneAt||t.createdAt)),nm=(t.jenis==='tarik'?'Tarik tunai ':'Setor tunai ')+(t.code||'')+' · '+(t.customerName||''),nom=+t.nominal||0;
     if(t.jenis==='tarik'){add(rekW(t.rekening),d,nom+(+t.fee||0)+(+t.kembali||0),nm,'tunai',{rek:t.rekening});add(cashT,d,-(nom+(+t.kembali||0)),nm,'tunai')}
     else{add(cashT,d,nom+(+t.fee||0),nm,'tunai');add(setorW,d,-(nom+(+t.biayaBank||0)),nm+(+t.biayaBank?' (termasuk biaya bank)':''),'tunai',{setor:1})}});
@@ -1799,25 +1800,29 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-remodal],[
 document.addEventListener('submit',e=>{if(e.target&&e.target.id==='rmForm'){e.preventDefault();e.stopPropagation();saveRemodal()}},true);
 
 /* ---------- Pengeluaran operasional (untung bersih) ---------- */
-function efInit(){if(!S.ef)S.ef={date:ymd(new Date()),ket:'',jumlah:'',editId:null};return S.ef}
-function expenseCard(mo,peng){let epg;const f=efInit(),rows=(S.expenses||[]).filter(x=>String(x.date).slice(0,7)===mo).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+function efInit(){if(!S.ef)S.ef={date:ymd(new Date()),ket:'',jumlah:'',sumber:'laci',editId:null};return S.ef}
+/* Pilihan "Dibayar dari": laci kasir (ikut dikurangkan di Tutup kasir), dompet lain, atau uang di luar dompet. */
+function sumberOpsi(){return [['laci','Laci kasir'],...((S.dompet&&S.dompet.wallets)||[]).filter(w=>w.aktif&&!w.laci).map(w=>['w:'+w.id,w.nama]),['','Uang lain']]}
+function sumberLabel(s){return s==='laci'?'laci kasir':/^w:/.test(s||'')?walletNama(s.slice(2)):''}
+function expenseCard(mo,peng){let epg;if(!S.dompet&&!S.dompetErr)loadDompet();const f=efInit(),rows=(S.expenses||[]).filter(x=>String(x.date).slice(0,7)===mo).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
   return '<div class="card stack" style="gap:12px"><div class="ch" style="margin:0"><div><h3>Pengeluaran operasional</h3><p>'+mLabel(mo)+': '+rp(peng)+' · mengurangi untung bersih</p></div>'+(f.editId?'<button type="button" class="btn3" data-act="efcancel">Batal ubah</button>':'')+'</div>'+
    '<form id="efForm" class="exform"><label class="f">Tanggal<input class="in" type="date" id="ef-date" data-bind="ef.date" value="'+esc(f.date)+'" required></label>'+
    '<label class="f exk">Keterangan<input class="in" id="ef-ket" data-bind="ef.ket" value="'+esc(f.ket)+'" maxlength="80" placeholder="Kantong plastik, bensin belanja, gas…" required></label>'+
    '<label class="f">Jumlah (Rp)<input class="in num" id="ef-jml" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-num="1" data-bind="ef.jumlah" value="'+esc(f.jumlah)+'" required></label>'+
+   '<label class="f">Dibayar dari<select class="in" id="ef-src" data-bind="ef.sumber">'+sumberOpsi().map(([v,t])=>'<option value="'+esc(v)+'"'+((f.sumber||'')===v?' selected':'')+'>'+esc(t)+'</option>').join('')+'</select></label>'+
    '<button class="btn" type="submit"'+(S.busy?' disabled':'')+'>'+(f.editId?'Simpan':'Tambah')+'</button></form>'+
-   (rows.length?'<div>'+(epg=pgSlice('pengeluaran',rows,10,mo)).rows.map(x=>{const id=esc(String(x.id)),cf=S.efdel===String(x.id);return '<div class="li sirow'+(String(f.editId)===String(x.id)?' on':'')+'"><span style="min-width:0"><b>'+esc(x.ket)+'</b><br><small style="color:var(--muted)">'+esc(x.date)+'</small></span><span style="display:flex;flex-direction:column;align-items:flex-end;gap:6px"><b class="num">'+rp(x.jumlah)+'</b><span style="display:flex;gap:6px"><button type="button" class="btn3 sm" data-efedit="'+id+'">Ubah</button>'+(cf?'<button type="button" class="btn3 sm dang" data-efdelok="'+id+'">Ya, hapus</button>':'<button type="button" class="btn3 sm dang" data-efdel="'+id+'">Hapus</button>')+'</span></span></div>'}).join('')+epg.bar+'</div>'
+   (rows.length?'<div>'+(epg=pgSlice('pengeluaran',rows,10,mo)).rows.map(x=>{const id=esc(String(x.id)),cf=S.efdel===String(x.id);return '<div class="li sirow'+(String(f.editId)===String(x.id)?' on':'')+'"><span style="min-width:0"><b>'+esc(x.ket)+'</b><br><small style="color:var(--muted)">'+esc(x.date)+(sumberLabel(x.sumber)?' · dari '+esc(sumberLabel(x.sumber)):'')+'</small></span><span style="display:flex;flex-direction:column;align-items:flex-end;gap:6px"><b class="num">'+rp(x.jumlah)+'</b><span style="display:flex;gap:6px"><button type="button" class="btn3 sm" data-efedit="'+id+'">Ubah</button>'+(cf?'<button type="button" class="btn3 sm dang" data-efdelok="'+id+'">Ya, hapus</button>':'<button type="button" class="btn3 sm dang" data-efdel="'+id+'">Hapus</button>')+'</span></span></div>'}).join('')+epg.bar+'</div>'
     :'<div class="empty" style="padding:12px">Belum ada pengeluaran di bulan ini. Untung bersih = untung kotor.</div>')+'</div>'}
 async function saveExpenseDoc(id,body){await run(id?api('PUT','/api/admin/expenses/'+encodeURIComponent(id),body,true):api('POST','/api/admin/expenses',body,true));await loadAdmin()}
 async function deleteExpenseDoc(id){await run(api('DELETE','/api/admin/expenses/'+encodeURIComponent(id),null,true));await loadAdmin()}
 async function saveExpense(){const f=efInit(),jumlah=Math.round(+f.jumlah||0),ket=String(f.ket||'').trim();
   if(!f.date||!ket||jumlah<1){toast('Isi tanggal, keterangan, dan jumlah');return}
-  S.busy=true;render();try{await saveExpenseDoc(f.editId,{date:f.date,ket,jumlah});toast(f.editId?'Pengeluaran diperbarui':'Pengeluaran dicatat');S.ef=Object.assign({},f,{ket:'',jumlah:'',editId:null})}catch(e){}S.busy=false;render()}
+  S.busy=true;render();try{await saveExpenseDoc(f.editId,{date:f.date,ket,jumlah,sumber:f.sumber||''});toast(f.editId?'Pengeluaran diperbarui':'Pengeluaran dicatat');S.ef=Object.assign({},f,{ket:'',jumlah:'',editId:null})}catch(e){}S.busy=false;render()}
 document.addEventListener('submit',e=>{if(e.target&&e.target.id==='efForm'){e.preventDefault();e.stopPropagation();saveExpense()}},true);
 document.addEventListener('click',async e=>{const t=e.target.closest('[data-efedit],[data-efdel],[data-efdelok],[data-act="efcancel"]');if(!t)return;const d=t.dataset;
   if(d.act==='efcancel'){S.ef=Object.assign({},efInit(),{ket:'',jumlah:'',editId:null});render();return}
   const x=(S.expenses||[]).find(y=>String(y.id)===String(d.efedit||d.efdel||d.efdelok));if(!x)return;
-  if(d.efedit){S.efdel=null;S.ef={date:String(x.date).slice(0,10),ket:x.ket,jumlah:String(x.jumlah),editId:String(x.id)};render();const i=document.getElementById('ef-ket');if(i)i.scrollIntoView({block:'center'});return}
+  if(d.efedit){S.efdel=null;S.ef={date:String(x.date).slice(0,10),ket:x.ket,jumlah:String(x.jumlah),sumber:x.sumber||'',editId:String(x.id)};render();const i=document.getElementById('ef-ket');if(i)i.scrollIntoView({block:'center'});return}
   if(d.efdel){S.efdel=String(x.id);render();return}
   if(d.efdelok){S.efdel=null;try{await deleteExpenseDoc(x.id);if(String(efInit().editId)===String(x.id))S.ef.editId=null;toast('Pengeluaran dihapus')}catch(err){}render()}});
 
@@ -2095,11 +2100,12 @@ function ccInit(date){date=date||ymd(new Date());if(S.cc&&S.cc.date===date)retur
 function ccData(date){const ok=valid().filter(o=>o.paid&&o.stage>=0&&payDay(o)===date);
   return{tunaiL:ok.filter(o=>tipeOf(o)==='tunai'),kasbonL:ok.filter(o=>tipeOf(o)==='kasbon'||tipeOf(o)==='manual'),qrisL:ok.filter(o=>!['tunai','kasbon','manual'].includes(tipeOf(o))),
     belumL:valid().filter(o=>!o.paid&&tipeOf(o)==='tunai'&&ymd(new Date(o.createdAt))===date),
-    belanjaL:S.stockin.filter(x=>x.sumber==='laci'&&String(x.date).slice(0,10)===date)}}
+    belanjaL:S.stockin.filter(x=>x.sumber==='laci'&&String(x.date).slice(0,10)===date),
+    pengL:(S.expenses||[]).filter(x=>x.sumber==='laci'&&String(x.date).slice(0,10)===date)}}
 function ccFisik(c){return sum(PECAHAN,p=>p*(+c.pec[p]||0))+(+c.pec.koin||0)}
-function ccCalc(){const c=ccInit(S.cc&&S.cc.date),d=ccData(c.date),tunai=sum(d.tunaiL,o=>+o.total||0),kasbon=c.kasbonTunai?sum(d.kasbonL,o=>+o.total||0):0,modal=+c.modal||0,keluar=+c.keluar||0,belanja=belanjaTotal(d.belanjaL);
-  const seharusnya=modal+tunai+kasbon-keluar-belanja,fisik=ccFisik(c),adaFisik=PECAHAN.some(p=>c.pec[p]!==undefined&&c.pec[p]!=='')||(c.pec.koin!==undefined&&c.pec.koin!=='');
-  return{c,d,tunai,kasbon,modal,keluar,belanja,seharusnya,fisik,adaFisik,selisih:fisik-seharusnya}}
+function ccCalc(){const c=ccInit(S.cc&&S.cc.date),d=ccData(c.date),tunai=sum(d.tunaiL,o=>+o.total||0),kasbon=c.kasbonTunai?sum(d.kasbonL,o=>+o.total||0):0,modal=+c.modal||0,keluar=+c.keluar||0,belanja=belanjaTotal(d.belanjaL),peng=sum(d.pengL,x=>+x.jumlah||0);
+  const seharusnya=modal+tunai+kasbon-keluar-belanja-peng,fisik=ccFisik(c),adaFisik=PECAHAN.some(p=>c.pec[p]!==undefined&&c.pec[p]!=='')||(c.pec.koin!==undefined&&c.pec.koin!=='');
+  return{c,d,tunai,kasbon,modal,keluar,belanja,peng,seharusnya,fisik,adaFisik,selisih:fisik-seharusnya}}
 /* Rincian transaksi tutup kasir: supaya bisa dicocokkan satu per satu dengan Riwayat */
 function ccRincian(k){const date=k.c.date,grp=[['Tunai lunas (masuk laci)',k.d.tunaiL],['Pelunasan bayar nanti / kasbon'+(k.c.kasbonTunai?' (masuk laci)':' (tidak masuk laci)'),k.d.kasbonL],['QRIS (tidak masuk laci)',k.d.qrisL]].filter(g=>g[1].length);
   if(!grp.length)return '';
@@ -2113,6 +2119,7 @@ function ccSummaryHtml(){const k=ccCalc(),row=(l,v,cls,sub)=>'<div class="arow'+
     row('+ Penjualan tunai lunas',rp(k.tunai),'',k.d.tunaiL.length+' transaksi (kasir & online)')+
     (k.d.kasbonL.length?row('+ Pelunasan bayar nanti / kasbon',rp(k.kasbon),'',k.d.kasbonL.length+' transaksi'+(k.c.kasbonTunai?' dibayar tunai':' tidak tunai, tidak dihitung')):'')+
     (k.d.belanjaL.length?row('− Belanja stok dari laci',rp(k.belanja),'',esc(k.d.belanjaL.map(x=>{const p=prod(x.kode);return (p?p.name:x.kode)+' ×'+x.qty}).join(', '))):'')+
+    (k.d.pengL.length?row('− Pengeluaran dari laci',rp(k.peng),'',esc(k.d.pengL.map(x=>x.ket).join(', '))+' · dicatat di Rekap'):'')+
     (k.keluar?row('− Uang keluar lainnya',rp(k.keluar),'',esc(k.c.ketKeluar||'')):'')+
     row('= Seharusnya ada di laci',rp(k.seharusnya),'tot')+
     row('Uang dihitung',k.adaFisik?rp(k.fisik):'—')+
@@ -2139,7 +2146,7 @@ function vTutupKasir(){let cpg;const c=ccInit(S.cc&&S.cc.date),hist=(S.cashclose
     '<label class="f">Tanggal<input class="in" type="date" id="cc-date" value="'+esc(c.date)+'" max="'+ymd(new Date())+'"></label>'+
     '<div class="grid g2" style="gap:10px"><label class="f">Modal awal laci (Rp)'+num('cc-modal','modal',c.modal)+'</label><label class="f">Uang keluar lainnya (Rp)'+num('cc-keluar','keluar',c.keluar)+'</label></div>'+
     (!c.saved&&c.modalDari?'<small id="cc-modal-info" style="color:var(--muted)">Modal awal otomatis dari uang di laci saat tutup kasir '+esc(tglPanjang(c.modalDari))+'. Ubah kalau ada uang yang diambil atau ditambah sebelum buka.</small>':'')+
-    '<label class="f">Keterangan uang keluar<input class="in" id="cc-ket" data-cc="ketKeluar" value="'+esc(c.ketKeluar)+'" placeholder="mis. beli es batu, gas (belanja stok tidak perlu, sudah otomatis)"></label>'+
+    '<label class="f">Keterangan uang keluar<input class="in" id="cc-ket" data-cc="ketKeluar" value="'+esc(c.ketKeluar)+'" placeholder="mis. ambil uang pribadi (belanja stok & pengeluaran dari laci sudah otomatis)"></label>'+
     (ccData(c.date).kasbonL.length?'<label class="f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="cc-kb" data-cck="1"'+(c.kasbonTunai?' checked':'')+'> Pelunasan bayar nanti / kasbon hari ini dibayar tunai (masuk laci)</label>':'')+
     '<div><p class="lbl" style="margin:4px 0 8px;font-weight:700;font-size:13px">Hitung uang di laci</p><div class="pec">'+PECAHAN.map(p=>'<label class="pc"><span>'+rp(p).replace('Rp','')+'</span>'+num('cc-p'+p,'pec.'+p,c.pec[p],'lembar')+'<small id="cc-s'+p+'" class="num">'+(+c.pec[p]?rp(p*(+c.pec[p])):'')+'</small></label>').join('')+
      '<label class="pc"><span>Koin (Rp)</span>'+num('cc-koin','pec.koin',c.pec.koin,'total koin')+'<small></small></label></div></div>'+

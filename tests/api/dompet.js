@@ -33,5 +33,13 @@ const out = []; const rec = (id, ok, info) => { out.push(ok); console.log((ok ? 
   const set = await call('PUT', '/api/admin/dompet-setting', { setorDari: id, tunaiCash: kas.id });
   d = (await call('GET', '/api/admin/dompet')).j;
   rec('DW-06 hapus catatan dan simpan pengaturan', d.tx.length === 2 && set.s === 200 && d.setting.setorDari === id, `${d.tx.length} catatan, setorDari ${d.setting.setorDari}`);
+  // Pengeluaran dengan sumber dompet: dompet itu tidak bisa dihapus; sumber tidak valid diabaikan
+  const w2 = await call('POST', '/api/admin/wallets', { nama: 'Dompet Peng', jenis: 'ewallet' });
+  const e1 = await call('POST', '/api/admin/expenses', { date: tgl, ket: 'Pulsa', jumlah: 10000, sumber: 'w:' + w2.j.wallet.id });
+  const e2 = await call('POST', '/api/admin/expenses', { date: tgl, ket: 'Aneh', jumlah: 1000, sumber: 'bukan-sumber' });
+  const ex = (await call('GET', '/api/admin/data')).j.expenses;
+  const del2 = await call('DELETE', '/api/admin/wallets/' + w2.j.wallet.id);
+  rec('DW-07 pengeluaran menyimpan dompet sumbernya', e1.s === 201 && e2.s === 201 && ex.find((x) => x.ket === 'Pulsa').sumber === 'w:' + w2.j.wallet.id && ex.find((x) => x.ket === 'Aneh').sumber === '' && del2.s === 409,
+    `Pulsa ${ex.find((x) => x.ket === 'Pulsa').sumber}, Aneh "${ex.find((x) => x.ket === 'Aneh').sumber}", hapus dompet ${del2.s}`);
   const n = out.filter(Boolean).length; console.log(n + '/' + out.length + ' lulus'); if (n !== out.length) process.exitCode = 1;
 })();
