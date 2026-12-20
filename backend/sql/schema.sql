@@ -251,3 +251,31 @@ BEGIN
       WHERE purchase_id IS NULL AND date = g.date AND tempat = g.tempat AND sumber = g.sumber;
   END LOOP;
 END $$;
+
+-- Dompet: tempat uang toko berada. Saldo dihitung di aplikasi dari transaksi toko + catatan manual di wallet_tx.
+CREATE TABLE IF NOT EXISTS wallets (
+  id          SERIAL PRIMARY KEY,
+  nama        TEXT NOT NULL,
+  jenis       TEXT NOT NULL CHECK (jenis IN ('cash', 'merchant', 'bank', 'ewallet')),
+  nomor       TEXT NOT NULL DEFAULT '',
+  saldo_awal  INTEGER NOT NULL DEFAULT 0,
+  tgl_awal    DATE NOT NULL DEFAULT CURRENT_DATE,
+  metode      TEXT[] NOT NULL DEFAULT '{}',   -- kode metode bayar yang uangnya masuk ke dompet ini
+  laci        BOOLEAN NOT NULL DEFAULT FALSE, -- dompet laci kasir (saldo ikut hasil hitung tutup kasir)
+  aktif       BOOLEAN NOT NULL DEFAULT TRUE,
+  urut        INTEGER NOT NULL DEFAULT 0,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+-- Catatan manual: pindah dana antar dompet, uang masuk/keluar lain, koreksi saldo (nominal bisa minus).
+CREATE TABLE IF NOT EXISTS wallet_tx (
+  id          SERIAL PRIMARY KEY,
+  date        DATE NOT NULL,
+  jenis       TEXT NOT NULL CHECK (jenis IN ('pindah', 'masuk', 'keluar', 'koreksi')),
+  dari        INTEGER REFERENCES wallets(id) ON DELETE CASCADE,
+  ke          INTEGER REFERENCES wallets(id) ON DELETE CASCADE,
+  nominal     INTEGER NOT NULL,
+  biaya       INTEGER NOT NULL DEFAULT 0,
+  ket         TEXT NOT NULL DEFAULT '',
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS wallet_tx_date ON wallet_tx (date DESC);
