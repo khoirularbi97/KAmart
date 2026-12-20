@@ -279,3 +279,6 @@ CREATE TABLE IF NOT EXISTS wallet_tx (
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS wallet_tx_date ON wallet_tx (date DESC);
+
+-- Pengeluaran dibayar dari: 'laci' (dikurangkan di tutup kasir), 'w:<id>' (dompet), atau '' (tidak tercatat di dompet).
+ALTER TABLE expenses ADD COLUMN IF NOT EXISTS sumber TEXT NOT NULL DEFAULT '';

@@ -708,7 +708,7 @@ admin.get('/data', ah(async (req, res) => {
     cashclose: (await db.query('SELECT * FROM cashclose ORDER BY date DESC LIMIT 400')).rows.map(mapClose),
     adjust: (await db.query('SELECT * FROM adjustments ORDER BY created_at DESC, id DESC LIMIT 5000')).rows.map(mapAdj),
     expenses: (await db.query('SELECT * FROM expenses ORDER BY date DESC, id DESC LIMIT 2000')).rows
-      .map((x) => ({ id: String(x.id), date: x.date, ket: x.ket, jumlah: x.jumlah })),
+      .map((x) => ({ id: String(x.id), date: x.date, ket: x.ket, jumlah: x.jumlah, sumber: x.sumber || '' })),
     tunai: (await db.query('SELECT * FROM cash_services ORDER BY created_at DESC LIMIT 3000')).rows.map(mapTunai),
   });
 }));
@@ -838,17 +838,19 @@ function expenseBody(b) {
   if (!date) throw bad('Tanggal tidak valid.');
   if (!ket) throw bad('Isi keterangan pengeluaran.');
   if (!Number.isInteger(jumlah) || jumlah < 1) throw bad('Jumlah harus lebih dari 0.');
-  return { date, ket, jumlah };
+  // Dibayar dari: 'laci' (ikut dikurangkan di tutup kasir), 'w:<id>' (dompet), atau '' (tidak dicatat di dompet).
+  const sumber = b.sumber === 'laci' || /^w:\d{1,9}$/.test(String(b.sumber || '')) ? String(b.sumber) : '';
+  return { date, ket, jumlah, sumber };
 }
 admin.post('/expenses', ah(async (req, res) => {
   const e = expenseBody(req.body);
-  await db.query('INSERT INTO expenses (date, ket, jumlah) VALUES ($1,$2,$3)', [e.date, e.ket, e.jumlah]);
+  await db.query('INSERT INTO expenses (date, ket, jumlah, sumber) VALUES ($1,$2,$3,$4)', [e.date, e.ket, e.jumlah, e.sumber]);
   res.status(201).json({ ok: true });
 }));
 admin.put('/expenses/:id', ah(async (req, res) => {
   const e = expenseBody(req.body);
   if (!Number.isInteger(int(req.params.id))) throw bad('Data tidak valid.');
-  const r = await db.query('UPDATE expenses SET date = $2, ket = $3, jumlah = $4 WHERE id = $1', [int(req.params.id), e.date, e.ket, e.jumlah]);
+  const r = await db.query('UPDATE expenses SET date = $2, ket = $3, jumlah = $4, sumber = $5 WHERE id = $1', [int(req.params.id), e.date, e.ket, e.jumlah, e.sumber]);
   if (!r.rowCount) throw new HttpError(404, 'Pengeluaran tidak ditemukan.');
   res.json({ ok: true });
 }));
