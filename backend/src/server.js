@@ -1167,6 +1167,8 @@ admin.post('/hpp/rehitung', ah(async (req, res) => {
 
 /* Nota pembelian (lihat nota.js): POST/PUT/DELETE /api/admin/purchases */
 const nota = require('./nota')({ admin, db, ah, bad, str, int, HttpError, recalcModal, PRODUCTS_SQL });
+/* Dompet (lihat dompet.js): GET /api/admin/dompet, /wallets, /wallet-tx, /dompet-setting */
+require('./dompet')({ admin, db, ah, bad, str, int, HttpError, master, getSetting, setSetting });
 
 /* Ubah / hapus catatan stok masuk. Stok = stok masuk − terjual, jadi dicek supaya tidak minus. */
 async function stockOfKode(client, kode) {

@@ -50,7 +50,7 @@ module.exports = function daftarNota({ admin, db, ah, bad, str, int, HttpError, 
     const sub = items.reduce((a, x) => a + x.qty * x.hargaStruk, 0);
     if (diskon > sub + ongkir) throw bad('Diskon lebih besar dari total belanja.');
     return { date, supplier: str(b.supplier, 60), ref: str(b.ref, 60), catatan: str(b.catatan, 200), ongkir, diskon,
-      sumber: b.sumber === 'laci' ? 'laci' : '', items };
+      sumber: b.sumber === 'laci' || /^w:\d{1,9}$/.test(String(b.sumber || '')) ? String(b.sumber) : '', items };
   }
 
   async function kunciProduk(client, kodes) {
