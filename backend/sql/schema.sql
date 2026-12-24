@@ -302,3 +302,29 @@ CREATE TABLE IF NOT EXISTS stock_transfer (
 );
 CREATE INDEX IF NOT EXISTS stock_transfer_batch ON stock_transfer (batch);
 CREATE INDEX IF NOT EXISTS stock_transfer_kode ON stock_transfer (kode);
+
+-- Modal & aset (BEP). capital: setoran modal ('setor') dan uang diambil pemilik ('prive').
+CREATE TABLE IF NOT EXISTS capital (
+  id          SERIAL PRIMARY KEY,
+  date        DATE NOT NULL,
+  jenis       TEXT NOT NULL CHECK (jenis IN ('setor', 'prive')),
+  ket         TEXT NOT NULL DEFAULT '',
+  nominal     INTEGER NOT NULL CHECK (nominal > 0),
+  dompet      INTEGER REFERENCES wallets(id) ON DELETE SET NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+-- assets: disusutkan garis lurus (harga − nilai_sisa) / umur_bulan per bulan mulai bulan beli.
+CREATE TABLE IF NOT EXISTS assets (
+  id          SERIAL PRIMARY KEY,
+  nama        TEXT NOT NULL,
+  date        DATE NOT NULL,
+  harga       INTEGER NOT NULL CHECK (harga > 0),
+  umur_bulan  INTEGER NOT NULL CHECK (umur_bulan > 0),
+  nilai_sisa  INTEGER NOT NULL DEFAULT 0 CHECK (nilai_sisa >= 0),
+  dompet      INTEGER REFERENCES wallets(id) ON DELETE SET NULL,
+  ket         TEXT NOT NULL DEFAULT '',
+  dilepas     BOOLEAN NOT NULL DEFAULT FALSE,
+  tgl_lepas   DATE,
+  nilai_lepas INTEGER NOT NULL DEFAULT 0,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);

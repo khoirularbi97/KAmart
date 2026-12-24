@@ -297,7 +297,7 @@ async function run(p,okMsg){try{const r=await p;if(okMsg)toast(okMsg);return r}c
 async function saveMaster(m,renames){const r=await run(api('PUT','/api/admin/master',{master:m,renames},true));S.master=r.master;if(r.moved)await loadAdmin();render();return r}
 async function loadPublic(){try{const r=await api('GET','/api/products');S.pub=r.products;if(r.master)S.master=r.master;S.pubPromos=r.promos||[];S.loaded.pub=true;S.netErr=navigator.onLine?'':'Kamu sedang offline. Katalog yang tampil mungkin bukan yang terbaru.'}catch(e){S.netErr=e.message}render()}
 async function loadMine(){loadMyTunai();const toks=ls.get('orders',[]);if(!toks.length){S.mine=[];return}try{const r=await api('POST','/api/orders/lookup',{tokens:toks});S.mine=r.orders;render()}catch(e){}}async function loadMyTunai(){const toks=ls.get('tunaiTok',[]);if(!toks.length){S.myTunai=[];return}try{const r=await api('POST','/api/tunai/lookup',{tokens:toks});S.myTunai=r.items;render()}catch(e){}}
-async function loadAdmin(){if(!S.token)return;try{const r=await api('GET','/api/admin/data',null,true);S.arsip=(r.products||[]).filter(p=>p.archived);S.products=(r.products||[]).filter(p=>!p.archived);S.customers=r.customers;S.orders=r.orders;S.stockin=r.stockin;if(r.master)S.master=r.master;S.promos=r.promos||[];S.expenses=r.expenses||[];S.adjust=r.adjust||[];S.transfers=r.transfers||[];S.cashclose=r.cashclose||[];S.rutin=r.rutin||[];S.tunai=r.tunai||[];S.pengingat=r.pengingat||null;S.loaded.admin=true;S.netErr=''}catch(e){S.netErr=e.message}render()}
+async function loadAdmin(){if(!S.token)return;try{const r=await api('GET','/api/admin/data',null,true);S.arsip=(r.products||[]).filter(p=>p.archived);S.products=(r.products||[]).filter(p=>!p.archived);S.customers=r.customers;S.orders=r.orders;S.stockin=r.stockin;if(r.master)S.master=r.master;S.promos=r.promos||[];S.expenses=r.expenses||[];S.adjust=r.adjust||[];S.transfers=r.transfers||[];S.capital=r.capital||[];S.assets=r.assets||[];S.cashclose=r.cashclose||[];S.rutin=r.rutin||[];S.tunai=r.tunai||[];S.pengingat=r.pengingat||null;S.loaded.admin=true;S.netErr=''}catch(e){S.netErr=e.message}render()}
 async function loadQueue(){try{const r=await api('GET','/api/orders/queue');S.queue=r.orders;S.loaded.queue=true}catch(e){}render()}
 async function checkReg(){const n=S.co.name.trim();if(!n){S.reg=false;render();return}try{const r=await api('GET','/api/customers/check?name='+encodeURIComponent(n));S.reg=!!r.registered}catch(e){}render()}
 
@@ -1334,13 +1334,117 @@ function vKasbon(){
    (S.customers.length?'<div style="display:flex;flex-wrap:wrap;gap:8px">'+S.customers.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(c=>'<span class="pill-s ps-lav">'+esc(c.name)+(c.line?' · '+esc(c.line):'')+'</span>').join('')+'</div>':'')+'</form></div>';
 }
 
+/* ---------- Modal, aset & BEP ----------
+   Penyusutan aset garis lurus: (harga − nilai sisa) / umur bulan, dihitung mulai bulan beli sampai umur habis
+   atau sampai bulan aset dilepas. Di bulan dilepas: untung/rugi pelepasan = nilai jual − nilai buku awal bulan itu. */
+function moIdx(m){const p=String(m).slice(0,7).split('-').map(Number);return p[0]*12+p[1]-1}
+function moStr(i){return Math.floor(i/12)+'-'+String(i%12+1).padStart(2,'0')}
+function susutPerBulan(a){return Math.max(0,(+a.harga||0)-(+a.nilaiSisa||0))/Math.max(1,+a.umurBulan||1)}
+function nilaiBukuAwal(a,mo){const n=Math.max(0,Math.min(+a.umurBulan||1,moIdx(mo)-moIdx(a.date)));return (+a.harga||0)-susutPerBulan(a)*n}
+function asetBulan(mo){const m=moIdx(mo);let dep=0,lepas=0;
+  (S.assets||[]).forEach(a=>{const s=moIdx(a.date),e=s+(+a.umurBulan||1),l=a.dilepas&&a.tglLepas?moIdx(a.tglLepas):Infinity;
+    if(m>=s&&m<e&&m<l)dep+=susutPerBulan(a);if(m===l)lepas+=(+a.nilaiLepas||0)-nilaiBukuAwal(a,mo)});
+  return{dep,lepas}}
+function nilaiBukuKini(a){if(a.dilepas)return 0;return nilaiBukuAwal(a,moStr(moIdx(mk(new Date()))+1))}
+/* Untung bersih satu bulan, sama dengan kartu "Untung bersih" di Rekap. */
+function labaBulan(mo,v){const list=(v||valid()).filter(o=>mk(o.createdAt)===mo);
+  const omzet=sum(list,o=>+o.total||0),untung=sum(list,profit);
+  const peng=sum((S.expenses||[]).filter(x=>String(x.date).slice(0,7)===mo),x=>+x.jumlah||0),susut=-adjNetMo(mo),kas=sum((S.cashclose||[]).filter(x=>String(x.date).slice(0,7)===mo),x=>+x.selisih||0);
+  const as=asetBulan(mo),dep=Math.round(as.dep),lepas=Math.round(as.lepas);
+  return{list,omzet,untung,peng,susut,kas,dep,lepas,bersih:untung-peng-susut+kas-dep+lepas}}
+/* Ringkasan balik modal: untung bersih kumulatif per bulan dibanding total setoran modal. */
+function bepHitung(v){const cap=S.capital||[],modal=sum(cap.filter(c=>c.jenis==='setor'),c=>+c.nominal||0),prive=sum(cap.filter(c=>c.jenis==='prive'),c=>+c.nominal||0);
+  const kini=moIdx(mk(new Date())),awal=Math.min(kini,...cap.map(c=>moIdx(c.date)),...(S.assets||[]).map(a=>moIdx(a.date)),...v.map(o=>moIdx(mk(o.createdAt))));
+  let cum=0,bep=null;const rows=[];
+  for(let i=Math.max(awal,kini-59);i<=kini;i++){const m=moStr(i),b=labaBulan(m,v).bersih;cum+=b;rows.push({m,b,cum});if(bep==null&&modal>0&&cum>=modal)bep=m}
+  // Perkiraan: rata-rata untung bersih bulan-bulan penuh terakhir (maks. 3), bulan berjalan dipakai kalau belum ada bulan penuh.
+  const penuh=rows.slice(0,-1).slice(-3),dasar=penuh.length?penuh:rows.slice(-1),rata=dasar.length?sum(dasar,r=>r.b)/dasar.length:0;
+  let perkiraan=null;if(!bep&&modal>0&&rata>0)perkiraan=moStr(kini+Math.ceil((modal-cum)/rata));
+  return{modal,prive,rows,cum,bep,rata,nRata:dasar.length,perkiraan,pct:modal?cum/modal*100:0}}
+function bepChart(H){const r=H.rows;if(r.length<1||!H.modal)return '';
+  const W=400,Ht=170,x0=8,x1=W-8,y0=26,y1=Ht-28,lo=Math.min(0,...r.map(x=>x.cum)),hi=Math.max(H.modal,...r.map(x=>x.cum))*1.08,
+    X=i=>r.length<2?(x0+x1)/2:x0+(x1-x0)*i/(r.length-1),Y=v=>y1-(v-lo)/(hi-lo||1)*(y1-y0),pts=r.map((x,i)=>X(i).toFixed(1)+','+Y(x.cum).toFixed(1)).join(' ');
+  const last=r[r.length-1],lx=X(r.length-1),ly=Y(last.cum),my=Y(H.modal);
+  return '<svg viewBox="0 0 '+W+' '+Ht+'" role="img" aria-label="Untung bersih kumulatif '+rp(Math.round(last.cum))+' dari modal '+rp(H.modal)+'" style="width:100%;height:auto;display:block">'+
+   '<line x1="'+x0+'" x2="'+x1+'" y1="'+Y(0).toFixed(1)+'" y2="'+Y(0).toFixed(1)+'" stroke="currentColor" stroke-opacity=".18"/>'+
+   '<line x1="'+x0+'" x2="'+x1+'" y1="'+my.toFixed(1)+'" y2="'+my.toFixed(1)+'" stroke="currentColor" stroke-opacity=".55" stroke-dasharray="6 5"/>'+
+   '<text x="'+x0+'" y="'+(my-7).toFixed(1)+'" font-size="13" fill="currentColor" fill-opacity=".75">Modal disetor '+rp(H.modal)+'</text>'+
+   '<polyline points="'+pts+'" fill="none" stroke="var(--primary,#6E5AC4)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>'+
+   r.map((x,i)=>'<circle cx="'+X(i).toFixed(1)+'" cy="'+Y(x.cum).toFixed(1)+'" r="'+(i===r.length-1?5:3)+'" fill="var(--primary,#6E5AC4)"><title>'+mLabel(x.m)+': untung bersih '+(x.b<0?'−':'')+rp(Math.abs(Math.round(x.b)))+', kumulatif '+(x.cum<0?'−':'')+rp(Math.abs(Math.round(x.cum)))+'</title></circle>').join('')+
+   '<text x="'+Math.min(lx,x1-4).toFixed(1)+'" y="'+(ly+(ly<my+18&&ly>my-18?22:-10)).toFixed(1)+'" font-size="13" font-weight="700" text-anchor="end" fill="var(--primary,#6E5AC4)">'+(last.cum<0?'−':'')+rp(Math.abs(Math.round(last.cum)))+'</text>'+
+   '<text x="'+x0+'" y="'+(Ht-6)+'" font-size="12" fill="currentColor" fill-opacity=".6">'+esc(mLabel(r[0].m))+'</text>'+
+   (r.length>1?'<text x="'+x1+'" y="'+(Ht-6)+'" font-size="12" text-anchor="end" fill="currentColor" fill-opacity=".6">'+esc(mLabel(last.m))+'</text>':'')+'</svg>'}
+function kpBaru(){return{id:null,jenis:'setor',date:ymd(new Date()),ket:'',nominal:'',dompet:''}}
+function afBaru(){return{id:null,nama:'',date:ymd(new Date()),harga:'',umurBulan:'36',nilaiSisa:'',dompet:'',ket:'',dilepas:false,tglLepas:ymd(new Date()),nilaiLepas:''}}
+function bepCard(v){if(!S.dompet&&!S.dompetErr)loadDompet();const H=bepHitung(v),tab=S.btab||'modal',W=((S.dompet&&S.dompet.wallets)||[]).filter(w=>w.aktif);
+  const dsel=(attr,val)=>'<label class="f">Uang '+(attr.includes('af')?'dibayar dari':'masuk ke / keluar dari')+'<select class="in" '+attr+'><option value="">Tidak dicatat di dompet</option>'+W.map(w=>'<option value="'+w.id+'"'+(String(val)===w.id?' selected':'')+'>'+esc(w.nama)+'</option>').join('')+'</select></label>';
+  const num=(lbl,attr,val,ph)=>'<label class="f">'+lbl+'<input class="in num" type="text" inputmode="numeric" autocomplete="off" '+attr+' value="'+esc(val)+'"'+(ph?' placeholder="'+ph+'"':'')+'></label>';
+  const ring=H.modal?'<div class="stack" style="gap:4px"><div class="num" style="font-size:28px;font-weight:800">'+(H.bep?'BEP tercapai '+esc(mLabel(H.bep)):'Sudah kembali '+Math.max(0,Math.floor(H.pct))+'%')+'</div>'+
+     '<small style="color:var(--muted)">Untung bersih terkumpul '+(H.cum<0?'−':'')+rp(Math.abs(Math.round(H.cum)))+' dari modal '+rp(H.modal)+(H.bep?'':' · kurang '+rp(Math.max(0,Math.round(H.modal-H.cum))))+'</small>'+
+     (H.bep?'':'<small style="color:var(--muted)">'+(H.perkiraan&&moIdx(H.perkiraan)-moIdx(mk(new Date()))>60?'Dengan laju sekarang (rata-rata untung bersih '+rp(Math.round(H.rata))+'/bulan) balik modal butuh lebih dari 5 tahun.':H.perkiraan?'Perkiraan BEP: <b>'+esc(mLabel(H.perkiraan))+'</b> (rata-rata untung bersih '+rp(Math.round(H.rata))+'/bulan dari '+H.nRata+' bulan terakhir)':'Perkiraan BEP belum bisa dihitung: rata-rata untung bersih bulan terakhir belum positif.')+'</small>')+
+     (H.prive?'<small style="color:var(--muted)">Sudah diambil pemilik (prive) '+rp(H.prive)+' · tidak mengurangi untung</small>':'')+'</div>'+
+     '<div style="color:var(--ink,#2b2340)">'+bepChart(H)+'</div>'
+    :'<div class="banner b-lav">Catat dulu <b>modal awal</b> yang dipakai merintis KAmart (boleh dengan tanggal lama). Setelah itu terlihat berapa persen sudah balik modal dan perkiraan bulan BEP.</div>';
+  const m=S.kp=S.kp||kpBaru(),a=S.af=S.af||afBaru(),cap=(S.capital||[]).slice().sort((x,y)=>String(y.date).localeCompare(String(x.date))),as=(S.assets||[]).slice().sort((x,y)=>String(y.date).localeCompare(String(x.date)));
+  const formModal='<div class="stack" style="gap:10px"><div class="seg" role="radiogroup" aria-label="Jenis catatan modal">'+[['setor','Setor modal / investasi'],['prive','Ambil pribadi (prive)']].map(([k,t])=>'<button type="button" role="radio" class="sg'+(m.jenis===k?' on':'')+'" aria-checked="'+(m.jenis===k)+'" data-kpj="'+k+'">'+t+'</button>').join('')+'</div><div class="fg">'+
+     '<label class="f">Tanggal<input class="in" type="date" data-kp="date" value="'+esc(m.date)+'"></label>'+num('Nominal','data-kp="nominal"',m.nominal)+
+     '<label class="f" style="grid-column:1/-1">'+(m.jenis==='setor'?'Dari siapa / keterangan':'Keterangan')+'<input class="in" data-kp="ket" autocomplete="off" value="'+esc(m.ket)+'" placeholder="'+(m.jenis==='setor'?'mis. Modal awal Arbi, Investasi dari …':'mis. ambil untuk kebutuhan rumah')+'"></label>'+
+     dsel('data-kps="dompet"',m.dompet)+'</div><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn" data-act="kpsave"'+(S.busy?' disabled':'')+'>'+(m.id?'Simpan perubahan':'Simpan')+'</button>'+(m.id?'<button type="button" class="btn3" data-act="kpcancel">Batal</button>':'')+'</div>'+
+     (cap.length?cap.map(c=>'<div class="li"><span style="min-width:0"><b>'+esc(c.ket)+'</b><br><small style="color:var(--muted)">'+esc(String(c.date).slice(0,10))+' · '+(c.jenis==='setor'?'setoran modal':'prive')+(c.dompet?' · '+esc(walletNama(c.dompet)):'')+'</small></span><span style="display:flex;flex-direction:column;align-items:flex-end;gap:4px"><b class="num">'+(c.jenis==='setor'?'+':'−')+rp(c.nominal)+'</b><span style="display:flex;gap:6px"><button type="button" class="btn3 sm" data-kpedit="'+c.id+'">Ubah</button>'+(S.kpdel===c.id?'<button type="button" class="btn3 sm dang" data-kpdelok="'+c.id+'">Ya, hapus</button>':'<button type="button" class="btn3 sm dang" data-kpdel="'+c.id+'">Hapus</button>')+'</span></span></div>').join(''):'')+'</div>';
+  const per=(+a.harga||0)>0?Math.max(0,(+a.harga||0)-(+a.nilaiSisa||0))/Math.max(1,+a.umurBulan||1):0;
+  const formAset='<div class="stack" style="gap:10px"><div class="fg">'+
+     '<label class="f" style="grid-column:1/-1">Nama aset<input class="in" data-af="nama" autocomplete="off" value="'+esc(a.nama)+'" placeholder="mis. HP kasir, etalase, kulkas"></label>'+
+     '<label class="f">Tanggal beli<input class="in" type="date" data-af="date" value="'+esc(String(a.date).slice(0,10))+'"></label>'+num('Harga beli','data-af="harga"',a.harga)+
+     num('Umur pakai (bulan)','data-af="umurBulan"',a.umurBulan,'36')+num('Perkiraan nilai jual di akhir','data-af="nilaiSisa"',a.nilaiSisa,'0')+dsel('data-afs="dompet"',a.dompet)+
+     '<label class="f">Catatan (opsional)<input class="in" data-af="ket" autocomplete="off" value="'+esc(a.ket)+'"></label></div>'+
+     '<div style="display:flex;gap:6px;flex-wrap:wrap"><small style="color:var(--muted);align-self:center">Umur cepat:</small>'+[[12,'1 th'],[24,'2 th'],[36,'3 th'],[48,'4 th'],[60,'5 th']].map(([n,t])=>'<button type="button" class="btn3 sm" data-afumur="'+n+'">'+t+'</button>').join('')+'</div>'+
+     '<div id="af-info" class="banner b-lav">'+(per?'Penyusutan <b class="num">'+rp(Math.round(per))+'</b> per bulan selama '+(+a.umurBulan||0)+' bulan':'Isi harga dan umur pakai untuk melihat penyusutan per bulan.')+'</div>'+
+     (a.id?'<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-afl="1"'+(a.dilepas?' checked':'')+'> Aset sudah dijual / rusak (dilepas)</label>'+(a.dilepas?'<div class="fg"><label class="f">Tanggal dilepas<input class="in" type="date" data-af="tglLepas" value="'+esc(String(a.tglLepas||'').slice(0,10))+'"></label>'+num('Laku dijual seharga','data-af="nilaiLepas"',a.nilaiLepas,'0 kalau rusak')+'</div>':''):'')+
+     '<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn" data-act="afsave"'+(S.busy?' disabled':'')+'>'+(a.id?'Simpan perubahan':'Simpan aset')+'</button>'+(a.id?'<button type="button" class="btn3" data-act="afcancel">Batal</button>':'')+'</div>'+
+     (as.length?as.map(x=>{const nb=nilaiBukuKini(x);return '<div class="li"><span style="min-width:0"><b>'+esc(x.nama)+'</b>'+(x.dilepas?' <small>(dilepas)</small>':'')+'<br><small style="color:var(--muted)">Beli '+esc(String(x.date).slice(0,10))+' '+rp(x.harga)+' · susut '+rp(Math.round(susutPerBulan(x)))+'/bln · '+x.umurBulan+' bln'+(x.dompet?' · '+esc(walletNama(x.dompet)):'')+'</small></span>'+
+       '<span style="display:flex;flex-direction:column;align-items:flex-end;gap:4px"><span style="text-align:right"><b class="num">'+(x.dilepas?'laku '+rp(x.nilaiLepas||0):rp(Math.round(nb)))+'</b><br><small style="color:var(--muted)">'+(x.dilepas?esc(String(x.tglLepas||'').slice(0,10)):'nilai buku sekarang')+'</small></span><span style="display:flex;gap:6px"><button type="button" class="btn3 sm" data-afedit="'+x.id+'">Ubah</button>'+(S.afdel===x.id?'<button type="button" class="btn3 sm dang" data-afdelok="'+x.id+'">Ya, hapus</button>':'<button type="button" class="btn3 sm dang" data-afdel="'+x.id+'">Hapus</button>')+'</span></span></div>'}).join(''):'')+'</div>';
+  const nilaiAset=sum(as,x=>nilaiBukuKini(x)),depKini=Math.round(asetBulan(mk(new Date())).dep);
+  return '<div class="card stack" id="bepCard" style="gap:14px"><div class="ch" style="margin:0"><div><h3>Modal &amp; BEP</h3><p>Balik modal dihitung dari untung bersih semua bulan dibanding modal yang disetor</p></div></div>'+ring+
+   '<div class="banner b-lav stack" style="gap:4px">'+[['Modal disetor',rp(H.modal)],['Nilai aset sekarang',rp(Math.round(nilaiAset))+' · '+as.filter(x=>!x.dilepas).length+' aset'],['Penyusutan bulan ini',rp(depKini)]].map(([t,vv])=>'<div style="display:flex;justify-content:space-between;gap:10px"><span>'+t+'</span><b class="num">'+vv+'</b></div>').join('')+'</div>'+
+   '<div class="seg" role="tablist" aria-label="Modal atau aset">'+[['modal','Modal & prive'],['aset','Aset & penyusutan']].map(([k,t])=>'<button type="button" role="tab" class="sg'+(tab===k?' on':'')+'" aria-selected="'+(tab===k)+'" data-btab="'+k+'">'+t+'</button>').join('')+'</div>'+
+   (tab==='modal'?formModal:formAset)+'</div>'}
+async function bepSimpan(fn,msg){if(S.busy)return false;S.busy=true;render();let ok=false;try{await run(fn(),msg);ok=true;await loadAdmin()}catch(e){}S.busy=false;render();return ok}
+document.addEventListener('input',e=>{const t=e.target,d=t.dataset||{};
+  if(d.kp&&S.kp){if(d.kp==='nominal'){const v=t.value.replace(/\D/g,'');if(v!==t.value)t.value=v}S.kp[d.kp]=t.value;return}
+  if(d.af&&S.af){if(['harga','umurBulan','nilaiSisa','nilaiLepas'].includes(d.af)){const v=t.value.replace(/\D/g,'');if(v!==t.value)t.value=v}S.af[d.af]=t.value;
+    if(['harga','umurBulan','nilaiSisa'].includes(d.af)){const el=document.getElementById('af-info'),a=S.af,per=(+a.harga||0)>0?Math.max(0,(+a.harga||0)-(+a.nilaiSisa||0))/Math.max(1,+a.umurBulan||1):0;
+      if(el)el.innerHTML=per?'Penyusutan <b class="num">'+rp(Math.round(per))+'</b> per bulan selama '+(+a.umurBulan||0)+' bulan':'Isi harga dan umur pakai untuk melihat penyusutan per bulan.'}}});
+document.addEventListener('change',e=>{const t=e.target,d=t.dataset||{};
+  if(d.kps&&S.kp){S.kp[d.kps]=t.value;return}
+  if(d.afs&&S.af){S.af[d.afs]=t.value;return}
+  if(d.afl&&S.af){S.af.dilepas=t.checked;render()}});
+document.addEventListener('click',async e=>{const t=e.target.closest('[data-btab],[data-kpj],[data-act^="kp"],[data-act^="af"],[data-kpedit],[data-kpdel],[data-kpdelok],[data-afedit],[data-afdel],[data-afdelok],[data-afumur]');if(!t)return;const d=t.dataset;
+  if(d.btab){S.btab=d.btab;render();return}
+  if(d.kpj){S.kp=Object.assign(S.kp||kpBaru(),{jenis:d.kpj});render();return}
+  if(d.afumur){S.af=S.af||afBaru();S.af.umurBulan=d.afumur;render();return}
+  if(d.act==='kpcancel'){S.kp=kpBaru();render();return}
+  if(d.act==='afcancel'){S.af=afBaru();render();return}
+  if(d.kpedit){const c=(S.capital||[]).find(x=>x.id===d.kpedit);if(c){S.kp={id:c.id,jenis:c.jenis,date:String(c.date).slice(0,10),ket:c.ket,nominal:String(c.nominal),dompet:c.dompet||''};render()}return}
+  if(d.afedit){const x=(S.assets||[]).find(y=>y.id===d.afedit);if(x){S.btab='aset';S.af={id:x.id,nama:x.nama,date:String(x.date).slice(0,10),harga:String(x.harga),umurBulan:String(x.umurBulan),nilaiSisa:String(x.nilaiSisa||''),dompet:x.dompet||'',ket:x.ket||'',dilepas:!!x.dilepas,tglLepas:String(x.tglLepas||ymd(new Date())).slice(0,10),nilaiLepas:x.nilaiLepas?String(x.nilaiLepas):''};render()}return}
+  if(d.kpdel){S.kpdel=d.kpdel;render();return}
+  if(d.afdel){S.afdel=d.afdel;render();return}
+  if(d.kpdelok){S.kpdel=null;if(await bepSimpan(()=>api('DELETE','/api/admin/capital/'+encodeURIComponent(d.kpdelok),null,true),'Catatan modal dihapus')&&S.kp&&S.kp.id===d.kpdelok)S.kp=kpBaru();render();return}
+  if(d.afdelok){S.afdel=null;if(await bepSimpan(()=>api('DELETE','/api/admin/assets/'+encodeURIComponent(d.afdelok),null,true),'Aset dihapus')&&S.af&&S.af.id===d.afdelok)S.af=afBaru();render();return}
+  if(d.act==='kpsave'){const m=S.kp;if(!m)return;if(!(+m.nominal>0)){toast('Isi nominal');return}if(!String(m.ket||'').trim()){toast(m.jenis==='setor'?'Isi dari siapa / keterangan modal':'Isi keterangan');return}
+    const body={date:m.date,jenis:m.jenis,ket:String(m.ket).trim(),nominal:+m.nominal,dompet:m.dompet||''};
+    if(await bepSimpan(()=>m.id?api('PUT','/api/admin/capital/'+encodeURIComponent(m.id),body,true):api('POST','/api/admin/capital',body,true),m.jenis==='setor'?'Setoran modal tersimpan':'Prive tersimpan'))S.kp=Object.assign(kpBaru(),{jenis:m.jenis});render();return}
+  if(d.act==='afsave'){const a=S.af;if(!a)return;if(!String(a.nama||'').trim()){toast('Isi nama aset');return}if(!(+a.harga>0)){toast('Isi harga beli');return}if(!(+a.umurBulan>0)){toast('Isi umur pakai dalam bulan');return}
+    if((+a.nilaiSisa||0)>(+a.harga)){toast('Nilai sisa tidak boleh lebih besar dari harga beli');return}
+    const body={nama:String(a.nama).trim(),date:String(a.date).slice(0,10),harga:+a.harga,umurBulan:+a.umurBulan,nilaiSisa:+a.nilaiSisa||0,dompet:a.dompet||'',ket:String(a.ket||'').trim(),dilepas:!!(a.id&&a.dilepas),tglLepas:a.dilepas?String(a.tglLepas).slice(0,10):'',nilaiLepas:a.dilepas?(+a.nilaiLepas||0):0};
+    if(await bepSimpan(()=>a.id?api('PUT','/api/admin/assets/'+encodeURIComponent(a.id),body,true):api('POST','/api/admin/assets',body,true),'Aset tersimpan'))S.af=afBaru();render()}});
+
 function vRekap(){
   if(loading())return '<div class="card empty">Memuat rekap…</div>';
   const v=valid();const months=[...new Set([mk(new Date()),...v.map(o=>mk(o.createdAt))])].sort().reverse();
-  const mo=S.month,list=v.filter(o=>mk(o.createdAt)===mo);
-  const omzet=sum(list,o=>+o.total||0),untung=sum(list,profit),terima=sum(list.filter(o=>o.paid),o=>+o.total||0),kb=sum(list.filter(o=>!o.paid),o=>+o.total||0);
+  const mo=S.month,L=labaBulan(mo,v),list=L.list;
+  const omzet=L.omzet,untung=L.untung,terima=sum(list.filter(o=>o.paid),o=>+o.total||0),kb=sum(list.filter(o=>!o.paid),o=>+o.total||0);
   const belanja=belanjaTotal(S.stockin.filter(x=>String(x.date).slice(0,7)===mo));
-  const peng=sum((S.expenses||[]).filter(x=>String(x.date).slice(0,7)===mo),x=>+x.jumlah||0),susut=-adjNetMo(mo),kas=sum((S.cashclose||[]).filter(x=>String(x.date).slice(0,7)===mo),x=>+x.selisih||0),bersih=untung-peng-susut+kas;
+  const peng=L.peng,susut=L.susut,kas=L.kas,bersih=L.bersih;
   const ps=S.products.map(p=>({p,st:stockOf(p.kode)})),restock=ps.filter(x=>x.st<=(+x.p.min||0)).length;
   const ar=arusStok(mo,belanja,omzet-untung);ar.omzet=omzet;ar.susutPct=omzet&&ar.adj<0?(-ar.adj)/omzet*100:0;const nilaiStok=ar.akhir,sisaQty=ar.qtyAkhir;
   /* Potensi jual: sisa stok saat ini dikali harga jual; untung = nilai jual − nilai modal sisa stok. */
@@ -1352,8 +1456,8 @@ function vRekap(){
   const per={};list.forEach(o=>(o.items||[]).forEach(i=>{const r=per[i.kode]=per[i.kode]||{kode:i.kode,name:i.name,q:0,om:0,un:0,md:0};r.q+=+i.qty||0;r.om+=(+i.qty||0)*(+i.price||0);r.un+=(+i.qty||0)*((+i.price||0)-(+i.modal||0));r.md+=(+i.qty||0)*(+i.modal||0)}));
   const perA=Object.values(per).sort((a,b)=>b.om-a.om),ppg=pgSlice('perproduk',perA,10,mo);
   return '<div class="stack"><div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between"><label class="f" style="flex-direction:row;align-items:center;gap:10px">Bulan<select class="in" id="r-month" data-bind="month" data-live="1" style="width:auto">'+months.map(m=>'<option value="'+m+'"'+(m===mo?' selected':'')+'>'+mLabel(m)+'</option>').join('')+'</select></label></div>'+
-  '<div class="grid g3 rkstats">'+[['lav','money','Penjualan',rp(omzet),list.length+' transaksi'],['gold','trophy','Untung kotor',rp(untung),omzet?'margin '+Math.round(untung/omzet*100)+'%':'–'],['mint','chart','Untung bersih',(bersih<0?'−':'')+rp(Math.abs(bersih)),'kotor − pengeluaran '+rp(peng)+(susut?(susut>0?' − susut ':' + lebih opname ')+rp(Math.abs(susut)):'')+(kas?(kas<0?' − kas kurang ':' + kas lebih ')+rp(Math.abs(kas)):'')],['blue','check','Uang diterima',rp(terima),'Belum dibayar '+rp(kb)],['pink','down','Belanja stok',rp(belanja),'dari catatan stok masuk'],['lav','box','Nilai sisa stok',rp(nilaiStok),'harga modal · '+sisaQty+' pcs'+(ar.kini?' · '+restock+' perlu restock':' · akhir '+mLabel(mo))],['gold','money','Jika sisa stok terjual semua',rp(jualSisa),'modal '+rp(modalSisa)+' + untung '+(untungSisa<0?'−':'')+rp(Math.abs(untungSisa))+(modalSisa?' ('+Math.round(untungSisa/modalSisa*100)+'%)':'')+(ar.kini?'':' · stok saat ini')]].map(s=>'<div class="stat b-'+s[0]+'"><div class="row"><span class="tile t-'+s[0]+'">'+ic(s[1],22)+'</span></div><span class="lb">'+s[2]+'</span><span class="vl num">'+s[3]+'</span><span class="sm">'+s[4]+'</span></div>').join('')+'</div>'+
-  arusCard(mo,ar)+'<div class="grid g3"><div class="card"><div class="ch"><div><h3>Penjualan per minggu</h3><p>'+mLabel(mo)+'</p></div></div><div class="bars" role="img" aria-label="'+wk.map((x,i)=>'Minggu '+(i+1)+' '+rp(x)).join(', ')+'">'+wk.map((x,i)=>'<div><span class="num">'+(x?Math.round(x/1000)+'rb':'0')+'</span><b style="height:'+Math.round(x/max*120)+'px;background:linear-gradient(180deg,'+g[i]+')"></b><small>Mg '+(i+1)+'</small></div>').join('')+'</div></div>'+
+  '<div class="grid g3 rkstats">'+[['lav','money','Penjualan',rp(omzet),list.length+' transaksi'],['gold','trophy','Untung kotor',rp(untung),omzet?'margin '+Math.round(untung/omzet*100)+'%':'–'],['mint','chart','Untung bersih',(bersih<0?'−':'')+rp(Math.abs(bersih)),'kotor − pengeluaran '+rp(peng)+(susut?(susut>0?' − susut ':' + lebih opname ')+rp(Math.abs(susut)):'')+(kas?(kas<0?' − kas kurang ':' + kas lebih ')+rp(Math.abs(kas)):'')+(L.dep?' − penyusutan aset '+rp(L.dep):'')+(L.lepas?(L.lepas<0?' − rugi jual aset ':' + untung jual aset ')+rp(Math.abs(L.lepas)):'')],['blue','check','Uang diterima',rp(terima),'Belum dibayar '+rp(kb)],['pink','down','Belanja stok',rp(belanja),'dari catatan stok masuk'],['lav','box','Nilai sisa stok',rp(nilaiStok),'harga modal · '+sisaQty+' pcs'+(ar.kini?' · '+restock+' perlu restock':' · akhir '+mLabel(mo))],['gold','money','Jika sisa stok terjual semua',rp(jualSisa),'modal '+rp(modalSisa)+' + untung '+(untungSisa<0?'−':'')+rp(Math.abs(untungSisa))+(modalSisa?' ('+Math.round(untungSisa/modalSisa*100)+'%)':'')+(ar.kini?'':' · stok saat ini')]].map(s=>'<div class="stat b-'+s[0]+'"><div class="row"><span class="tile t-'+s[0]+'">'+ic(s[1],22)+'</span></div><span class="lb">'+s[2]+'</span><span class="vl num">'+s[3]+'</span><span class="sm">'+s[4]+'</span></div>').join('')+'</div>'+
+  bepCard(v)+arusCard(mo,ar)+'<div class="grid g3"><div class="card"><div class="ch"><div><h3>Penjualan per minggu</h3><p>'+mLabel(mo)+'</p></div></div><div class="bars" role="img" aria-label="'+wk.map((x,i)=>'Minggu '+(i+1)+' '+rp(x)).join(', ')+'">'+wk.map((x,i)=>'<div><span class="num">'+(x?Math.round(x/1000)+'rb':'0')+'</span><b style="height:'+Math.round(x/max*120)+'px;background:linear-gradient(180deg,'+g[i]+')"></b><small>Mg '+(i+1)+'</small></div>').join('')+'</div></div>'+
   '<div class="card"><div class="ch"><div><h3>Per produk</h3><p>Jumlah, omzet, untung</p></div></div>'+(perA.length?ppg.rows.map(r=>{const am=r.q?Math.round(r.md/r.q):0,pm=(prod(r.kode)||{}).modal;
     return '<div class="li"><span style="min-width:0"><b>'+esc(r.name)+'</b><br><small style="color:var(--muted)">'+r.q+' terjual · modal '+(hasStockin(r.kode)?'rata-rata ':'')+rp(am)+'/unit</small>'+(pm!=null&&+pm!==am&&!hasStockin(r.kode)?'<br><small style="color:var(--warn)">Modal produk sekarang '+rp(pm)+'</small>':'')+'</span>'+
     '<span style="text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:4px"><b class="num">'+rp(r.om)+'</b><small class="num" style="color:'+(r.un<0?'var(--bad)':'var(--ok)')+'">'+(r.un<0?'−':'+')+rp(Math.abs(r.un))+'</small><button type="button" class="btn3 sm" data-remodal="'+esc(r.kode)+'">Koreksi modal</button></span></div>'}).join('')+ppg.bar:'<div class="empty">Belum ada penjualan di bulan ini.</div>')+'</div></div>'+expenseCard(mo,peng)+'</div>';
@@ -1388,6 +1492,8 @@ function dompetHitung(){const D=S.dompet;if(!D)return null;const W=D.wallets,byI
   valid().filter(o=>o.paid&&o.stage>=0).forEach(o=>{const pi=payInfo(o.pay)||{};add(metodeW[o.pay],payDay(o),+o.total||0,'Penjualan'+(o.code?' #'+o.code:'')+' · '+(pi.label||o.pay),'jual',{metode:o.pay})});
   notaGroups(S.stockin).forEach(g=>{const w=g.sumber==='laci'?(laci&&laci.id):/^w:\d+$/.test(g.sumber)?g.sumber.slice(2):null;if(w)add(w,g.date,-g.total,'Belanja '+(g.kode||'stok')+(g.tempat?' · '+g.tempat:''),'belanja')});
   (S.expenses||[]).forEach(x=>{const s=x.sumber||'',w=s==='laci'?(laci&&laci.id):/^w:\d+$/.test(s)?s.slice(2):null;if(w)add(w,String(x.date).slice(0,10),-(+x.jumlah||0),'Pengeluaran · '+(x.ket||''),'belanja')});
+  (S.capital||[]).forEach(c=>{if(c.dompet)add(c.dompet,String(c.date).slice(0,10),c.jenis==='setor'?+c.nominal:-c.nominal,(c.jenis==='setor'?'Setoran modal · ':'Prive · ')+c.ket,'modal')});
+  (S.assets||[]).forEach(a=>{if(!a.dompet)return;add(a.dompet,String(a.date).slice(0,10),-(+a.harga||0),'Beli aset · '+a.nama,'modal');if(a.dilepas&&+a.nilaiLepas)add(a.dompet,String(a.tglLepas).slice(0,10),+a.nilaiLepas,'Jual aset · '+a.nama,'modal')});
   (S.tunai||[]).filter(t=>t.status===2).forEach(t=>{const d=ymd(new Date(t.doneAt||t.createdAt)),nm=(t.jenis==='tarik'?'Tarik tunai ':'Setor tunai ')+(t.code||'')+' · '+(t.customerName||''),nom=+t.nominal||0;
     if(t.jenis==='tarik'){add(rekW(t.rekening),d,nom+(+t.fee||0)+(+t.kembali||0),nm,'tunai',{rek:t.rekening});add(cashT,d,-(nom+(+t.kembali||0)),nm,'tunai')}
     else{add(cashT,d,nom+(+t.fee||0),nm,'tunai');add(setorW,d,-(nom+(+t.biayaBank||0)),nm+(+t.biayaBank?' (termasuk biaya bank)':''),'tunai',{setor:1})}});
