@@ -1211,7 +1211,8 @@ function notaForm(list,tempats){const f=S.nf=S.nf||nfBaru();if(!S.dompet&&!S.dom
     '<div class="f" style="grid-column:1/-1"><span>Dibayar dari</span><div class="seg" role="radiogroup" aria-label="Dibayar dari" style="flex-wrap:wrap">'+[['laci','Laci kasir'],...((S.dompet&&S.dompet.wallets)||[]).filter(w=>w.aktif&&!w.laci).map(w=>['w:'+w.id,w.nama]),['','Uang lain']].map(([v,t])=>'<button type="button" role="radio" class="sg'+((f.sumber||'')===v?' on':'')+'" aria-checked="'+((f.sumber||'')===v)+'" data-nfsrc="'+v+'">'+t+'</button>').join('')+'</div>'+
     '<small style="color:var(--muted)">'+(f.sumber==='laci'?'Total nota otomatis dikurangkan di Tutup kasir tanggal ini.':/^w:/.test(f.sumber||'')?'Total nota mengurangi saldo dompet '+esc(walletNama(f.sumber.slice(2)))+'.':'Tidak memengaruhi uang di laci maupun dompet (mis. uang pribadi).')+'</small></div></div>'+
    '<div class="stack" style="gap:8px"><b>Barang di struk</b>'+f.items.map((x,i)=>'<div class="nfrow" style="border:1px solid var(--line,rgba(0,0,0,.1));border-radius:14px;padding:10px;display:grid;grid-template-columns:1fr 1fr;gap:8px">'+
-     '<label class="f" style="grid-column:1/-1">Produk '+(i+1)+'<select class="in" data-nfi="'+i+'" data-nff="kode"><option value="">Pilih produk…</option>'+list.map(p=>'<option value="'+esc(p.kode)+'"'+(x.kode===p.kode?' selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select></label>'+
+     '<label class="f" style="grid-column:1/-1">Produk '+(i+1)+'<select class="in" data-nfi="'+i+'" data-nff="kode"><option value="">Pilih produk…</option>'+list.map(p=>{const dipakai=x.kode!==p.kode&&f.items.some((y,j)=>j!==i&&y.kode===p.kode);
+       return '<option value="'+esc(p.kode)+'"'+(x.kode===p.kode?' selected':'')+(dipakai?' disabled':'')+'>'+esc(p.name)+(dipakai?' · sudah dipilih':'')+'</option>'}).join('')+'</select></label>'+
      num('Jumlah','data-nfi="'+i+'" data-nff="qty"',x.qty)+num('Harga / unit di struk','data-nfi="'+i+'" data-nff="harga"',x.harga)+
      '<div style="grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:8px"><small style="color:var(--muted)">Subtotal <b class="num" id="nf-lt-'+i+'">'+rp((+x.qty||0)*(+x.harga||0))+'</b></small>'+(f.items.length>1?'<button type="button" class="btn3 sm dang" data-nfdel="'+i+'">Hapus baris</button>':'')+'</div></div>').join('')+
     '<button type="button" class="btn3" data-act="nfadd">+ Tambah produk</button></div>'+
@@ -1250,7 +1251,8 @@ document.addEventListener('input',e=>{const t=e.target;if(!S.nf||!t.closest||!t.
   else if(d.nf)S.nf[d.nf]=t.value;
   const s=document.getElementById('nf-sum');if(s)s.innerHTML=nfSumHtml(S.nf)});
 document.addEventListener('change',e=>{const t=e.target;if(!S.nf||!t.dataset||t.dataset.nff!=='kode')return;const it=S.nf.items[+t.dataset.nfi];if(!it)return;
-  it.kode=t.value;const p=prod(t.value);if(p&&!it.harga)it.harga=String(p.modal||'');render()});
+  const p=prod(t.value);if(gabungBaris(S.nf.items,+t.dataset.nfi,t.value,p&&p.name)){render();return}
+  it.kode=t.value;if(p&&!it.harga)it.harga=String(p.modal||'');render()});
 document.addEventListener('click',async e=>{const t=e.target.closest('[data-act="nfadd"],[data-act="nfcancel"],[data-nfdel],[data-nfsrc],[data-nfg],[data-nopen],[data-nedit],[data-ndel],[data-ndelok]');if(!t||!S.nf)return;const d=t.dataset;
   if(d.act==='nfadd'){S.nf.items.push({kode:'',qty:'',harga:''});render();return}
   if(d.act==='nfcancel'){S.nf=nfBaru();render();return}
@@ -1907,13 +1909,15 @@ function gudangView(){const f=S.tf=S.tf||tfBaru(),ke=f.dari==='rumah'?'toko':'ru
   const rumah=list.filter(p=>(+p.stokRumah||0)!==0),totR=sum(rumah,p=>Math.max(0,+p.stokRumah||0)),nilaiR=sum(rumah,p=>Math.max(0,+p.stokRumah||0)*(+p.modal||0));
   const by={};(S.transfers||[]).forEach(x=>{const b=by[x.batch]=by[x.batch]||{batch:x.batch,date:String(x.date).slice(0,10),dari:x.dari,ke:x.ke,ket:x.ket,at:x.createdAt||'',rows:[]};b.rows.push(x)});
   const bs=Object.values(by).sort((a,b)=>b.date.localeCompare(a.date)||String(b.at).localeCompare(String(a.at)));
-  const opt=(sel)=>list.map(p=>{const s=stokGudang(p.kode,f.dari);return '<option value="'+esc(p.kode)+'"'+(sel===p.kode?' selected':'')+(s<=0&&sel!==p.kode?' disabled':'')+'>'+esc(p.name)+' · ada '+s+'</option>'}).join('');
+  // Produk yang sudah dipilih di baris lain tidak bisa dipilih lagi (satu produk = satu baris).
+  const opt=(sel,i)=>list.map(p=>{const s=stokGudang(p.kode,f.dari),dipakai=f.items.some((y,j)=>j!==i&&y.kode===p.kode);
+    return '<option value="'+esc(p.kode)+'"'+(sel===p.kode?' selected':'')+((s<=0||dipakai)&&sel!==p.kode?' disabled':'')+'>'+esc(p.name)+(dipakai&&sel!==p.kode?' · sudah dipilih':' · ada '+s)+'</option>'}).join('');
   return '<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));align-items:start">'+
    '<form id="tfForm" class="card stack" style="gap:12px" novalidate><div class="ch" style="margin:0"><div><h3>Transfer stok</h3><p>Barang yang dibawa dari rumah ke PT baru bisa dijual setelah ditransfer ke gudang Sanly.</p></div></div>'+
     '<div class="seg" role="radiogroup" aria-label="Arah transfer">'+[['rumah','Rumah → Sanly'],['toko','Sanly → Rumah']].map(([v,t])=>'<button type="button" role="radio" class="sg'+(f.dari===v?' on':'')+'" aria-checked="'+(f.dari===v)+'" data-tfdari="'+v+'">'+t+'</button>').join('')+'</div>'+
     '<label class="f">Tanggal<input class="in" type="date" data-tf="date" value="'+esc(f.date)+'"></label>'+
     f.items.map((x,i)=>{const s=x.kode?stokGudang(x.kode,f.dari):0;return '<div style="border:1px solid var(--line,rgba(0,0,0,.1));border-radius:14px;padding:10px;display:grid;grid-template-columns:1fr 110px;gap:8px;align-items:end">'+
-      '<label class="f">Produk '+(i+1)+'<select class="in" data-tfi="'+i+'" data-tff="kode"><option value="">Pilih produk…</option>'+opt(x.kode)+'</select></label>'+
+      '<label class="f">Produk '+(i+1)+'<select class="in" data-tfi="'+i+'" data-tff="kode"><option value="">Pilih produk…</option>'+opt(x.kode,i)+'</select></label>'+
       '<label class="f">Jumlah<input class="in num" type="text" inputmode="numeric" autocomplete="off" data-tfi="'+i+'" data-tff="qty" value="'+esc(x.qty)+'"></label>'+
       '<div style="grid-column:1/-1;display:flex;justify-content:space-between;gap:8px;align-items:center"><small id="tf-info-'+i+'" style="color:var(--muted)">'+tfInfo(x,f.dari)+'</small>'+
       '<span style="display:flex;gap:6px">'+(x.kode&&s>0?'<button type="button" class="btn3 sm" data-tfall="'+i+'">Semua ('+s+')</button>':'')+(f.items.length>1?'<button type="button" class="btn3 sm dang" data-tfdel="'+i+'">Hapus</button>':'')+'</span></div></div>'}).join('')+
@@ -1940,7 +1944,11 @@ document.addEventListener('submit',e=>{if(!e.target||e.target.id!=='tfForm')retu
 document.addEventListener('input',e=>{const t=e.target,d=t.dataset||{};if(!S.tf)return;
   if(d.tf){S.tf[d.tf]=t.value;return}
   if(d.tff==='qty'){const v=t.value.replace(/\D/g,'');if(v!==t.value)t.value=v;const it=S.tf.items[+d.tfi];if(it){it.qty=v;const el=document.getElementById('tf-info-'+d.tfi);if(el)el.textContent=tfInfo(it,S.tf.dari)}}});
-document.addEventListener('change',e=>{const t=e.target,d=t.dataset||{};if(!S.tf||d.tff!=='kode')return;const it=S.tf.items[+d.tfi];if(it){it.kode=t.value;render()}});
+/* Satu produk hanya satu baris: kalau produk yang dipilih sudah ada di baris lain, jumlahnya digabung ke baris itu. */
+function gabungBaris(items,i,kode,nama){const j=items.findIndex((y,k)=>k!==i&&y.kode===kode&&kode);if(j<0)return false;
+  const a=items[j],b=items[i];a.qty=String((+a.qty||0)+(+b.qty||0)||'');items.splice(i,1);toast((nama||'Produk')+' sudah ada di baris '+(j<i?j+1:j)+', jumlahnya digabung');return true}
+document.addEventListener('change',e=>{const t=e.target,d=t.dataset||{};if(!S.tf||d.tff!=='kode')return;const i=+d.tfi,it=S.tf.items[i];if(!it)return;
+  const p=prod(t.value);if(!gabungBaris(S.tf.items,i,t.value,p&&p.name))it.kode=t.value;render()});
 document.addEventListener('click',async e=>{const t=e.target.closest('[data-opg],[data-tfdari],[data-act="tfadd"],[data-act="tfmore"],[data-tfdel],[data-tfall],[data-tfquick],[data-tfdelb],[data-tfdelok]');if(!t)return;const d=t.dataset;
   if(d.opg){const o=opInit();if(o.gudang!==d.opg){o.gudang=d.opg;o.f={};o.r={}}render();return}
   const f=S.tf=S.tf||tfBaru();
