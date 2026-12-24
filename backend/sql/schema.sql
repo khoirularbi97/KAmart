@@ -282,3 +282,23 @@ CREATE INDEX IF NOT EXISTS wallet_tx_date ON wallet_tx (date DESC);
 
 -- Pengeluaran dibayar dari: 'laci' (dikurangkan di tutup kasir), 'w:<id>' (dompet), atau '' (tidak tercatat di dompet).
 ALTER TABLE expenses ADD COLUMN IF NOT EXISTS sumber TEXT NOT NULL DEFAULT '';
+
+-- Dua gudang: 'toko' = stok di PT Sanly (yang dijual di toko & kasir), 'rumah' = stok cadangan di rumah (tidak dijual).
+-- Data lama dianggap ada di gudang toko.
+ALTER TABLE stockin ADD COLUMN IF NOT EXISTS gudang TEXT NOT NULL DEFAULT 'toko';
+ALTER TABLE purchases ADD COLUMN IF NOT EXISTS gudang TEXT NOT NULL DEFAULT 'toko';
+ALTER TABLE adjustments ADD COLUMN IF NOT EXISTS gudang TEXT NOT NULL DEFAULT 'toko';
+-- Transfer stok antar gudang (mis. barang dibawa dari rumah ke PT). Satu kali transfer = satu batch berisi beberapa produk.
+CREATE TABLE IF NOT EXISTS stock_transfer (
+  id          SERIAL PRIMARY KEY,
+  batch       TEXT NOT NULL,
+  date        DATE NOT NULL,
+  kode        TEXT NOT NULL REFERENCES products(kode) ON UPDATE CASCADE,
+  qty         INTEGER NOT NULL CHECK (qty > 0),
+  dari        TEXT NOT NULL CHECK (dari IN ('toko', 'rumah')),
+  ke          TEXT NOT NULL CHECK (ke IN ('toko', 'rumah') AND ke <> dari),
+  ket         TEXT NOT NULL DEFAULT '',
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS stock_transfer_batch ON stock_transfer (batch);
+CREATE INDEX IF NOT EXISTS stock_transfer_kode ON stock_transfer (kode);

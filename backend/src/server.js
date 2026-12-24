@@ -65,11 +65,19 @@ const ah = (fn) => (req, res, next) => fn(req, res, next).catch(next);
 const str = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
 const int = (v) => (Number.isFinite(+v) ? Math.round(+v) : NaN);
 
+/* Stok per gudang. "stock" = gudang toko (PT Sanly), satu-satunya yang dijual di toko online dan kasir.
+   "stok_rumah" = gudang rumah (cadangan, tidak dijual). Barang pindah antar gudang lewat stock_transfer. */
 const PRODUCTS_SQL = `
-  SELECT p.*, (COALESCE(si.q, 0) - COALESCE(so.q, 0) + COALESCE(aj.q, 0))::int AS stock
+  SELECT p.*, (COALESCE(si.qt, 0) - COALESCE(so.q, 0) + COALESCE(aj.qt, 0) + COALESCE(tf.qt, 0))::int AS stock,
+    (COALESCE(si.qr, 0) + COALESCE(aj.qr, 0) + COALESCE(tf.qr, 0))::int AS stok_rumah
   FROM products p
-  LEFT JOIN (SELECT kode, SUM(qty)::int AS q FROM stockin GROUP BY kode) si ON si.kode = p.kode
-  LEFT JOIN (SELECT kode, SUM(qty)::int AS q FROM adjustments GROUP BY kode) aj ON aj.kode = p.kode
+  LEFT JOIN (SELECT kode, SUM(qty) FILTER (WHERE gudang <> 'rumah')::int AS qt, SUM(qty) FILTER (WHERE gudang = 'rumah')::int AS qr
+             FROM stockin GROUP BY kode) si ON si.kode = p.kode
+  LEFT JOIN (SELECT kode, SUM(qty) FILTER (WHERE gudang <> 'rumah')::int AS qt, SUM(qty) FILTER (WHERE gudang = 'rumah')::int AS qr
+             FROM adjustments GROUP BY kode) aj ON aj.kode = p.kode
+  LEFT JOIN (SELECT kode, SUM(CASE WHEN ke = 'toko' THEN qty WHEN dari = 'toko' THEN -qty ELSE 0 END)::int AS qt,
+                    SUM(CASE WHEN ke = 'rumah' THEN qty WHEN dari = 'rumah' THEN -qty ELSE 0 END)::int AS qr
+             FROM stock_transfer GROUP BY kode) tf ON tf.kode = p.kode
   LEFT JOIN (
     SELECT it->>'kode' AS kode, SUM((it->>'qty')::int)::int AS q
     FROM orders o CROSS JOIN LATERAL jsonb_array_elements(o.items) it
@@ -79,7 +87,7 @@ const PRODUCTS_SQL = `
 
 const mapProduct = (r) => ({
   kode: r.kode, name: r.name, cat: r.cat, unit: r.unit, modal: r.modal, jual: r.jual,
-  min: r.min_stock, online: r.online, img: r.img, stock: Number(r.stock || 0),
+  min: r.min_stock, online: r.online, img: r.img, stock: Number(r.stock || 0), stokRumah: Number(r.stok_rumah || 0),
   createdAt: r.created_at || null, archived: !!r.archived,
 });
 const mapPublicProduct = (r) => {
@@ -105,8 +113,8 @@ const mapPublicOrder = (r) => {
 const mapCustomer = (r) => ({ id: String(r.id), name: r.name, line: r.line, wa: r.wa });
 const mapClose = (r) => ({ date: r.date, modal: r.modal, tunai: r.tunai, kasbon: r.kasbon, keluar: r.keluar, belanja: r.belanja, ketKeluar: r.ket_keluar,
   seharusnya: r.seharusnya, fisik: r.fisik, selisih: r.selisih, pecahan: r.pecahan || {}, catatan: r.catatan, updatedAt: r.updated_at });
-const mapAdj = (r) => ({ id: String(r.id), batch: r.batch, date: r.date, kode: r.kode, qty: r.qty, sistem: r.sistem, modal: r.modal, alasan: r.alasan, createdAt: r.created_at });
-const mapStock = (r) => ({ id: String(r.id), date: r.date, kode: r.kode, qty: r.qty, harga: r.harga, tempat: r.tempat, sumber: r.sumber || '', createdAt: r.created_at,
+const mapAdj = (r) => ({ id: String(r.id), batch: r.batch, date: r.date, kode: r.kode, qty: r.qty, sistem: r.sistem, modal: r.modal, alasan: r.alasan, gudang: r.gudang || 'toko', createdAt: r.created_at });
+const mapStock = (r) => ({ id: String(r.id), date: r.date, kode: r.kode, qty: r.qty, harga: r.harga, tempat: r.tempat, sumber: r.sumber || '', gudang: r.gudang || 'toko', createdAt: r.created_at,
   notaId: r.purchase_id != null ? String(r.purchase_id) : '', nota: r.nota_kode || '', ref: r.nota_ref || '', ongkir: r.nota_ongkir || 0, diskon: r.nota_diskon || 0,
   catatan: r.nota_catatan || '', hargaStruk: r.harga_struk != null ? r.harga_struk : r.harga });
 
@@ -707,6 +715,7 @@ admin.get('/data', ah(async (req, res) => {
     pengingat: await getSetting('pengingat', PENGINGAT_DEF),
     cashclose: (await db.query('SELECT * FROM cashclose ORDER BY date DESC LIMIT 400')).rows.map(mapClose),
     adjust: (await db.query('SELECT * FROM adjustments ORDER BY created_at DESC, id DESC LIMIT 5000')).rows.map(mapAdj),
+    transfers: (await db.query('SELECT * FROM stock_transfer ORDER BY date DESC, id DESC LIMIT 3000')).rows.map((r) => ({ id: String(r.id), batch: r.batch, date: r.date, kode: r.kode, qty: r.qty, dari: r.dari, ke: r.ke, ket: r.ket, createdAt: r.created_at })),
     expenses: (await db.query('SELECT * FROM expenses ORDER BY date DESC, id DESC LIMIT 2000')).rows
       .map((x) => ({ id: String(x.id), date: x.date, ket: x.ket, jumlah: x.jumlah, sumber: x.sumber || '' })),
     tunai: (await db.query('SELECT * FROM cash_services ORDER BY created_at DESC LIMIT 3000')).rows.map(mapTunai),
@@ -879,7 +888,7 @@ admin.delete('/products/:kode', ah(async (req, res) => {
   const pakai = (await db.query(
     `SELECT (SELECT count(*) FROM orders WHERE items @> $2::jsonb)::int AS pesanan,
             (SELECT count(*) FROM stockin WHERE kode = $1)::int AS stok,
-            (SELECT count(*) FROM adjustments WHERE kode = $1)::int AS opname,
+            (SELECT count(*) FROM adjustments WHERE kode = $1)::int + (SELECT count(*) FROM stock_transfer WHERE kode = $1)::int AS opname,
             (SELECT count(*) FROM promos WHERE data::text LIKE '%' || to_json($1::text)::text || '%')::int AS promo`,
     [kode, JSON.stringify([{ kode }])],
   )).rows[0];
@@ -1086,6 +1095,7 @@ admin.post('/opname', ah(async (req, res) => {
     seen.add(i.kode);
     if (!Number.isInteger(i.fisik) || i.fisik < 0) throw bad('Stok fisik harus angka 0 atau lebih.');
   }
+  const gudang = b.gudang === 'rumah' ? 'rumah' : 'toko';
   const batch = 'OP' + Date.now().toString(36).toUpperCase();
   const client = await db.pool.connect();
   let n = 0;
@@ -1099,12 +1109,13 @@ admin.post('/opname', ah(async (req, res) => {
     for (const i of items) {
       const p = by[i.kode];
       if (!p) throw bad('Produk ' + i.kode + ' tidak ditemukan.');
-      const diff = i.fisik - Number(p.stock);
+      const sistem = gudang === 'rumah' ? Number(p.stok_rumah) : Number(p.stock);
+      const diff = i.fisik - sistem;
       if (!diff) continue;
       const alasan = ALASAN.includes(i.alasan) ? i.alasan : '';
       if (!alasan) throw bad('Pilih alasan selisih untuk ' + p.name + '.');
-      await client.query('INSERT INTO adjustments (batch, date, kode, qty, sistem, modal, alasan) VALUES ($1,$2,$3,$4,$5,$6,$7)',
-        [batch, date, i.kode, diff, Number(p.stock), p.modal, alasan]);
+      await client.query('INSERT INTO adjustments (batch, date, kode, qty, sistem, modal, alasan, gudang) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+        [batch, date, i.kode, diff, sistem, p.modal, alasan, gudang]);
       n += 1;
     }
     if (n) await recalcModal(client, kodes);
@@ -1167,15 +1178,81 @@ admin.post('/hpp/rehitung', ah(async (req, res) => {
   res.json({ ok: true, updated });
 }));
 
+/* Transfer stok antar gudang (rumah <-> toko). Stok gudang asal tidak boleh minus. */
+const NAMA_GUDANG = { toko: 'Sanly (toko)', rumah: 'Rumah' };
+admin.post('/transfers', ah(async (req, res) => {
+  const b = req.body || {};
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(b.date) ? b.date : null;
+  if (!date) throw bad('Tanggal tidak valid.');
+  const dari = b.dari === 'toko' ? 'toko' : 'rumah', ke = dari === 'toko' ? 'rumah' : 'toko';
+  const raw = Array.isArray(b.items) ? b.items.slice(0, 200) : [];
+  const qty = {};
+  raw.forEach((x, i) => {
+    const kode = str(x && x.kode, 40), q = int(x && x.qty);
+    if (!kode) throw bad('Baris ' + (i + 1) + ': pilih produk.');
+    if (!Number.isInteger(q) || q < 1) throw bad('Baris ' + (i + 1) + ': jumlah harus 1 atau lebih.');
+    qty[kode] = (qty[kode] || 0) + q;
+  });
+  const kodes = Object.keys(qty);
+  if (!kodes.length) throw bad('Tambahkan minimal satu produk.');
+  const batch = 'TF' + Date.now().toString(36).toUpperCase();
+  const client = await db.pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT kode FROM products WHERE kode = ANY($1) ORDER BY kode FOR UPDATE', [kodes]);
+    const cur = await client.query(PRODUCTS_SQL + ' WHERE p.kode = ANY($1)', [kodes]);
+    const by = Object.fromEntries(cur.rows.map((r) => [r.kode, r]));
+    for (const k of kodes) {
+      const p = by[k];
+      if (!p) throw bad('Produk ' + k + ' tidak ditemukan.');
+      const ada = Number(dari === 'rumah' ? p.stok_rumah : p.stock);
+      if (ada < qty[k]) throw bad('Stok ' + p.name + ' di gudang ' + NAMA_GUDANG[dari] + ' tinggal ' + Math.max(0, ada) + '.');
+      await client.query('INSERT INTO stock_transfer (batch, date, kode, qty, dari, ke, ket) VALUES ($1,$2,$3,$4,$5,$6,$7)', [batch, date, k, qty[k], dari, ke, str(b.ket, 120)]);
+    }
+    await client.query('COMMIT');
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
+  res.status(201).json({ ok: true, batch });
+}));
+admin.delete('/transfers/:batch', ah(async (req, res) => {
+  const batch = str(req.params.batch, 40);
+  const client = await db.pool.connect();
+  try {
+    await client.query('BEGIN');
+    const rows = (await client.query('SELECT * FROM stock_transfer WHERE batch = $1', [batch])).rows;
+    if (!rows.length) throw new HttpError(404, 'Transfer tidak ditemukan.');
+    const kodes = [...new Set(rows.map((r) => r.kode))];
+    await client.query('SELECT kode FROM products WHERE kode = ANY($1) ORDER BY kode FOR UPDATE', [kodes]);
+    const by = Object.fromEntries((await client.query(PRODUCTS_SQL + ' WHERE p.kode = ANY($1)', [kodes])).rows.map((r) => [r.kode, r]));
+    for (const r of rows) {
+      // Membatalkan transfer = barang kembali dari gudang tujuan; stok tujuan tidak boleh jadi minus (mis. sudah terjual).
+      const p = by[r.kode], ada = Number(r.ke === 'rumah' ? p.stok_rumah : p.stock);
+      if (ada < r.qty) throw bad('Tidak bisa dibatalkan: ' + p.name + ' di gudang ' + NAMA_GUDANG[r.ke] + ' tinggal ' + Math.max(0, ada) + ' (sudah terjual/terpakai).');
+    }
+    await client.query('DELETE FROM stock_transfer WHERE batch = $1', [batch]);
+    await client.query('COMMIT');
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
+  res.json({ ok: true });
+}));
+
 /* Nota pembelian (lihat nota.js): POST/PUT/DELETE /api/admin/purchases */
 const nota = require('./nota')({ admin, db, ah, bad, str, int, HttpError, recalcModal, PRODUCTS_SQL });
 /* Dompet (lihat dompet.js): GET /api/admin/dompet, /wallets, /wallet-tx, /dompet-setting */
 require('./dompet')({ admin, db, ah, bad, str, int, HttpError, master, getSetting, setSetting });
 
 /* Ubah / hapus catatan stok masuk. Stok = stok masuk − terjual, jadi dicek supaya tidak minus. */
-async function stockOfKode(client, kode) {
+async function stockOfKode(client, kode, gudang) {
   const r = await client.query(PRODUCTS_SQL + ' WHERE p.kode = $1', [kode]);
-  return r.rows[0] ? { name: r.rows[0].name, stock: Number(r.rows[0].stock) } : null;
+  return r.rows[0] ? { name: r.rows[0].name, stock: Number(gudang === 'rumah' ? r.rows[0].stok_rumah : r.rows[0].stock) } : null;
 }
 admin.put('/stockin/:id', ah(async (req, res) => {
   const id = int(req.params.id);
@@ -1194,9 +1271,9 @@ admin.put('/stockin/:id', ah(async (req, res) => {
     if (!cur.rowCount) throw new HttpError(404, 'Catatan stok tidak ditemukan.');
     const old = cur.rows[0];
     await client.query('SELECT kode FROM products WHERE kode = ANY($1) ORDER BY kode FOR UPDATE', [[old.kode, kode]]);
-    const np = await stockOfKode(client, kode);
+    const np = await stockOfKode(client, kode, old.gudang);
     if (!np) throw bad('Produk tidak ditemukan.');
-    const op = old.kode === kode ? np : await stockOfKode(client, old.kode);
+    const op = old.kode === kode ? np : await stockOfKode(client, old.kode, old.gudang);
     const sisaLama = op.stock - old.qty + (old.kode === kode ? qty : 0);
     if (sisaLama < 0) throw bad('Stok ' + op.name + ' akan minus ' + (-sisaLama) + ' karena sudah terjual. Kurangi perubahan atau batalkan pesanannya dulu.');
     await client.query('UPDATE stockin SET date = $2, kode = $3, qty = $4, harga = $5, harga_struk = $5, tempat = $6, sumber = $7 WHERE id = $1',
@@ -1227,7 +1304,7 @@ admin.delete('/stockin/:id', ah(async (req, res) => {
     if (!cur.rowCount) throw new HttpError(404, 'Catatan stok tidak ditemukan.');
     const old = cur.rows[0];
     await client.query('SELECT kode FROM products WHERE kode = $1 FOR UPDATE', [old.kode]);
-    const op = await stockOfKode(client, old.kode);
+    const op = await stockOfKode(client, old.kode, old.gudang);
     if (op && op.stock - old.qty < 0) throw bad('Tidak bisa dihapus: ' + op.name + ' sudah terjual, stok akan minus ' + (old.qty - op.stock) + '.');
     await client.query('DELETE FROM stockin WHERE id = $1', [id]);
     if (old.purchase_id != null) await nota.susunUlang(client, old.purchase_id);
