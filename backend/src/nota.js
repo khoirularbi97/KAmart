@@ -49,7 +49,7 @@ module.exports = function daftarNota({ admin, db, ah, bad, str, int, HttpError, 
     });
     const sub = items.reduce((a, x) => a + x.qty * x.hargaStruk, 0);
     if (diskon > sub + ongkir) throw bad('Diskon lebih besar dari total belanja.');
-    return { date, supplier: str(b.supplier, 60), ref: str(b.ref, 60), catatan: str(b.catatan, 200), ongkir, diskon,
+    return { date, supplier: str(b.supplier, 60), ref: str(b.ref, 60), catatan: str(b.catatan, 200), ongkir, diskon, gudang: b.gudang === 'rumah' ? 'rumah' : 'toko',
       sumber: b.sumber === 'laci' || /^w:\d{1,9}$/.test(String(b.sumber || '')) ? String(b.sumber) : '', items };
   }
 
@@ -59,19 +59,21 @@ module.exports = function daftarNota({ admin, db, ah, bad, str, int, HttpError, 
   }
   async function stokSaatIni(client, kodes) {
     const r = await client.query(PRODUCTS_SQL + ' WHERE p.kode = ANY($1)', [kodes]);
-    return Object.fromEntries(r.rows.map((x) => [x.kode, { name: x.name, stock: Number(x.stock) }]));
+    return Object.fromEntries(r.rows.map((x) => [x.kode, { name: x.name, toko: Number(x.stock), rumah: Number(x.stok_rumah) }]));
   }
-  /* Stok tidak boleh minus: untuk tiap produk, stok sekarang − qty lama di nota + qty baru ≥ 0 (hanya jika berkurang). */
+  /* Stok tidak boleh minus: per produk dan per gudang, stok sekarang − qty lama di nota + qty baru ≥ 0 (hanya jika berkurang).
+     Baris lama/baru membawa gudangnya masing-masing (nota bisa dipindah gudang saat diubah). */
   async function cekMinus(client, lama, baru, kataKerja) {
-    const qtyOf = (rows) => rows.reduce((m, x) => ((m[x.kode] = (m[x.kode] || 0) + x.qty), m), {});
+    const qtyOf = (rows) => rows.reduce((m, x) => { const k = x.kode + '|' + (x.gudang === 'rumah' ? 'rumah' : 'toko'); m[k] = (m[k] || 0) + x.qty; return m; }, {});
     const ql = qtyOf(lama), qb = qtyOf(baru);
-    const kodes = [...new Set([...Object.keys(ql), ...Object.keys(qb)])];
-    const st = await stokSaatIni(client, kodes);
-    for (const k of kodes) {
-      const delta = (qb[k] || 0) - (ql[k] || 0);
+    const keys = [...new Set([...Object.keys(ql), ...Object.keys(qb)])];
+    const st = await stokSaatIni(client, [...new Set(keys.map((k) => k.split('|')[0]))]);
+    for (const key of keys) {
+      const [k, g] = key.split('|');
+      const delta = (qb[key] || 0) - (ql[key] || 0);
       if (delta >= 0 || !st[k]) continue;
-      const sisa = st[k].stock + delta;
-      if (sisa < 0) throw bad(kataKerja + ': ' + st[k].name + ' sudah terjual, stok akan minus ' + (-sisa) + '.');
+      const sisa = st[k][g] + delta;
+      if (sisa < 0) throw bad(kataKerja + ': ' + st[k].name + (g === 'rumah' ? ' di gudang Rumah sudah dipakai/dipindah' : ' sudah terjual') + ', stok akan minus ' + (-sisa) + '.');
     }
   }
   /* Tulis ulang semua baris nota dari daftar items (harga modal sesudah ongkir/diskon). */
@@ -79,8 +81,8 @@ module.exports = function daftarNota({ admin, db, ah, bad, str, int, HttpError, 
     const harga = alokasi(n.items, n.ongkir, n.diskon);
     for (let i = 0; i < n.items.length; i++) {
       const x = n.items[i];
-      await client.query('INSERT INTO stockin (date, kode, qty, harga, tempat, sumber, purchase_id, harga_struk) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
-        [n.date, x.kode, x.qty, harga[i], n.supplier, n.sumber, pid, x.hargaStruk]);
+      await client.query('INSERT INTO stockin (date, kode, qty, harga, tempat, sumber, purchase_id, harga_struk, gudang) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+        [n.date, x.kode, x.qty, harga[i], n.supplier, n.sumber, pid, x.hargaStruk, n.gudang]);
     }
   }
   async function dalamTransaksi(fn) {
@@ -104,8 +106,8 @@ module.exports = function daftarNota({ admin, db, ah, bad, str, int, HttpError, 
       const hilang = kodes.find((k) => !ada[k]);
       if (hilang) throw bad('Produk ' + hilang + ' tidak ditemukan.');
       const kode = await nextKode(client, n.date);
-      const r = await client.query('INSERT INTO purchases (kode, date, supplier, ref, ongkir, diskon, sumber, catatan) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id',
-        [kode, n.date, n.supplier, n.ref, n.ongkir, n.diskon, n.sumber, n.catatan]);
+      const r = await client.query('INSERT INTO purchases (kode, date, supplier, ref, ongkir, diskon, sumber, catatan, gudang) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id',
+        [kode, n.date, n.supplier, n.ref, n.ongkir, n.diskon, n.sumber, n.catatan, n.gudang]);
       await tulisBaris(client, r.rows[0].id, n);
       await recalcModal(client, kodes);
       return { id: String(r.rows[0].id), kode };
@@ -121,8 +123,8 @@ module.exports = function daftarNota({ admin, db, ah, bad, str, int, HttpError, 
     const items = rows.map((x) => ({ qty: x.qty, hargaStruk: x.harga_struk || x.harga }));
     const harga = alokasi(items, n.ongkir, n.diskon);
     for (let i = 0; i < rows.length; i++) {
-      await client.query('UPDATE stockin SET harga = $2, harga_struk = $3, date = $4, tempat = $5, sumber = $6 WHERE id = $1',
-        [rows[i].id, harga[i], items[i].hargaStruk, n.date, n.supplier, n.sumber]);
+      await client.query('UPDATE stockin SET harga = $2, harga_struk = $3, date = $4, tempat = $5, sumber = $6, gudang = $7 WHERE id = $1',
+        [rows[i].id, harga[i], items[i].hargaStruk, n.date, n.supplier, n.sumber, n.gudang || 'toko']);
     }
     return rows.map((x) => x.kode);
   }
@@ -139,15 +141,15 @@ module.exports = function daftarNota({ admin, db, ah, bad, str, int, HttpError, 
     await dalamTransaksi(async (client) => {
       const h = await client.query('SELECT * FROM purchases WHERE id = $1 FOR UPDATE', [id]);
       if (!h.rowCount) throw new HttpError(404, 'Nota tidak ditemukan.');
-      const lama = (await client.query('SELECT kode, qty FROM stockin WHERE purchase_id = $1', [id])).rows;
+      const lama = (await client.query('SELECT kode, qty, gudang FROM stockin WHERE purchase_id = $1', [id])).rows;
       const kodes = [...new Set([...lama.map((x) => x.kode), ...n.items.map((x) => x.kode)])];
       const ada = await kunciProduk(client, kodes);
       const hilang = n.items.find((x) => !ada[x.kode]);
       if (hilang) throw bad('Produk ' + hilang.kode + ' tidak ditemukan.');
-      await cekMinus(client, lama, n.items, 'Tidak bisa disimpan');
+      await cekMinus(client, lama, n.items.map((x) => ({ ...x, gudang: n.gudang })), 'Tidak bisa disimpan');
       await client.query('DELETE FROM stockin WHERE purchase_id = $1', [id]);
-      await client.query('UPDATE purchases SET date = $2, supplier = $3, ref = $4, ongkir = $5, diskon = $6, sumber = $7, catatan = $8, updated_at = now() WHERE id = $1',
-        [id, n.date, n.supplier, n.ref, n.ongkir, n.diskon, n.sumber, n.catatan]);
+      await client.query('UPDATE purchases SET date = $2, supplier = $3, ref = $4, ongkir = $5, diskon = $6, sumber = $7, catatan = $8, gudang = $9, updated_at = now() WHERE id = $1',
+        [id, n.date, n.supplier, n.ref, n.ongkir, n.diskon, n.sumber, n.catatan, n.gudang]);
       await tulisBaris(client, id, n);
       await recalcModal(client, kodes);
     });
@@ -160,7 +162,7 @@ module.exports = function daftarNota({ admin, db, ah, bad, str, int, HttpError, 
     await dalamTransaksi(async (client) => {
       const h = await client.query('SELECT * FROM purchases WHERE id = $1 FOR UPDATE', [id]);
       if (!h.rowCount) throw new HttpError(404, 'Nota tidak ditemukan.');
-      const lama = (await client.query('SELECT kode, qty FROM stockin WHERE purchase_id = $1', [id])).rows;
+      const lama = (await client.query('SELECT kode, qty, gudang FROM stockin WHERE purchase_id = $1', [id])).rows;
       const kodes = [...new Set(lama.map((x) => x.kode))];
       await kunciProduk(client, kodes);
       await cekMinus(client, lama, [], 'Tidak bisa dihapus');
