@@ -715,6 +715,7 @@ admin.get('/data', ah(async (req, res) => {
     pengingat: await getSetting('pengingat', PENGINGAT_DEF),
     cashclose: (await db.query('SELECT * FROM cashclose ORDER BY date DESC LIMIT 400')).rows.map(mapClose),
     adjust: (await db.query('SELECT * FROM adjustments ORDER BY created_at DESC, id DESC LIMIT 5000')).rows.map(mapAdj),
+    ...(await modalAset.data()),
     transfers: (await db.query('SELECT * FROM stock_transfer ORDER BY date DESC, id DESC LIMIT 3000')).rows.map((r) => ({ id: String(r.id), batch: r.batch, date: r.date, kode: r.kode, qty: r.qty, dari: r.dari, ke: r.ke, ket: r.ket, createdAt: r.created_at })),
     expenses: (await db.query('SELECT * FROM expenses ORDER BY date DESC, id DESC LIMIT 2000')).rows
       .map((x) => ({ id: String(x.id), date: x.date, ket: x.ket, jumlah: x.jumlah, sumber: x.sumber || '' })),
@@ -1248,6 +1249,8 @@ admin.delete('/transfers/:batch', ah(async (req, res) => {
 const nota = require('./nota')({ admin, db, ah, bad, str, int, HttpError, recalcModal, PRODUCTS_SQL });
 /* Dompet (lihat dompet.js): GET /api/admin/dompet, /wallets, /wallet-tx, /dompet-setting */
 require('./dompet')({ admin, db, ah, bad, str, int, HttpError, master, getSetting, setSetting });
+/* Modal & aset untuk BEP (lihat modal.js): /api/admin/capital, /api/admin/assets */
+const modalAset = require('./modal')({ admin, db, ah, bad, str, int, HttpError });
 
 /* Ubah / hapus catatan stok masuk. Stok = stok masuk − terjual, jadi dicek supaya tidak minus. */
 async function stockOfKode(client, kode, gudang) {
