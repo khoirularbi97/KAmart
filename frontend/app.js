@@ -609,7 +609,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-prne
 /* Kolom angka yang ikut menggambar ulang halaman memakai type=text (inputmode numeric) supaya kursor tidak lompat. Hanya angka yang diterima. */
 document.addEventListener('input',e=>{const t=e.target;if(!t||!t.dataset||!t.dataset.num)return;const v=t.value.replace(/\D/g,'').replace(/^0+(?=\d)/,'').slice(0,12);if(v!==t.value){const pos=Math.max(0,(t.selectionStart||v.length)-(t.value.length-v.length));t.value=v;try{t.setSelectionRange(pos,pos)}catch(err){}}},true);
 /* ---------- Banner promo (toko) & poster (admin) ---------- */
-const SITE=()=>window.KAMART_SITE||'https://kamart-liart.vercel.app';
+const SITE=()=>window.KAMART_SITE||'https://kamart.securebot.cloud';
 function promoHead(p){const pr=prod(p.kode)||{},nm=pr.name||p.kode||'';
   if(p.tipe==='flash')return{k:'⚡ FLASH SALE',t:nm,big:rp(p.harga),s:pr.jual?rp(pr.jual):'',strike:true,img:pr.img||'',cat:pr.cat,prod:true,save:(pr.jual?'Hemat '+rp(pr.jual-p.harga)+' per '+(pr.unit||'item'):'')+(+p.kuota?' · hanya '+p.kuota+' '+(pr.unit||'item'):'')};
   if(p.tipe==='produk')return{k:'HARGA SPESIAL',t:nm,big:rp(p.harga),s:pr.jual?rp(pr.jual):'',strike:true,img:pr.img||'',cat:pr.cat,prod:true,save:pr.jual?'Hemat '+rp(pr.jual-p.harga)+' per '+(pr.unit||'item'):''};

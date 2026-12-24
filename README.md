@@ -203,10 +203,10 @@ Halaman yang biasanya dicek tim Midtrans sudah tersedia di situs (tautan ada di 
 
 | Halaman | Alamat |
 |---|---|
-| Tentang & Kontak (produk, cara pesan, pengiriman, kontak) | `https://kamart-liart.vercel.app/#tentang` |
-| Syarat & Ketentuan | `https://kamart-liart.vercel.app/#syarat` |
-| Pengembalian & Refund | `https://kamart-liart.vercel.app/#refund` |
-| Kebijakan Privasi | `https://kamart-liart.vercel.app/#privasi` |
+| Tentang & Kontak (produk, cara pesan, pengiriman, kontak) | `https://kamart.securebot.cloud/#tentang` |
+| Syarat & Ketentuan | `https://kamart.securebot.cloud/#syarat` |
+| Pengembalian & Refund | `https://kamart.securebot.cloud/#refund` |
+| Kebijakan Privasi | `https://kamart.securebot.cloud/#privasi` |
 
 Nama pemilik, WhatsApp, email, alamat, dan jam layanan bisa diubah tanpa mengedit `app.js`, cukup lewat `frontend/config.js`:
 ```js
