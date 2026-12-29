@@ -16,7 +16,7 @@ Frontend yang sama melayani keduanya: `frontend/config.js` memakai API demo bila
 | Peran | Cara masuk | Username | Sandi |
 | --- | --- | --- | --- |
 | Pembeli | Buka alamat demo, langsung belanja (tanpa akun) | — | — |
-| Admin | Alamat demo → tombol **Masuk admin** | `dosen` | diisi pemilik saat menyiapkan demo |
+| Admin | Alamat demo → tombol **Masuk admin** | `dosen` | Dosen123 |
 
 Sandi admin demo dibuat khusus untuk demo, jangan sama dengan sandi toko asli. Tulis sandinya di lembar pengumpulan, bukan di repositori.
 
