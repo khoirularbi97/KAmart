@@ -40,7 +40,12 @@ Sandi admin demo dibuat khusus untuk demo, jangan sama dengan sandi toko asli. T
    CORS_ORIGIN=https://demo-kamart.securebot.cloud
    ```
    Jangan isi kunci Midtrans, AI, atau VAPID di demo.
-3. **Jalankan.** `pm2 start src/server.js --name kamart-demo && pm2 save`
+3. **Jalankan** (dari `~/apps/kamart-demo/backend`; `--env-file` wajib supaya `.env` terbaca):
+   ```bash
+   pm2 start src/server.js --name kamart-demo --node-args="--env-file=.env" --time && pm2 save
+   curl -s http://127.0.0.1:3006/api/health   # harus membalas JSON
+   ```
+   Jangan pakai `ecosystem.config.js` hasil salinan: isinya `kamart-api` port 3005 dan bisa menimpa API toko asli.
 4. **Subdomain API.** Arahkan DNS `api-demo-kamart.scurebot.site` ke VPS, salin blok nginx `api-kamart` menjadi `api-demo-kamart` dengan `proxy_pass http://127.0.0.1:3006`, lalu `sudo certbot --nginx -d api-demo-kamart.scurebot.site`.
 5. **Subdomain frontend.** Di Vercel (proyek KAmart yang sama) tambahkan domain `demo-kamart.securebot.cloud`.
 6. **Isi data fiktif.**
