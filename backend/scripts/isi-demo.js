@@ -81,7 +81,7 @@ const PEMBELI = ['Budi (Line 1)', 'Sari (QC)', 'Andre (Gudang)', 'Rina (Painting
     online.push(r.order.id);
   }
   // Dua pesanan online sudah selesai dan lunas, dua masih di antrean untuk dicoba dosen.
-  for (const id of online.slice(0, 2)) await j('PATCH', '/api/admin/orders/' + id, { stage: 2, paid: true });
+  for (const id of online.slice(0, 2)) await j('PATCH', '/api/admin/orders/' + id, { stage: 3, paid: true }); // 3 = Selesai
 
   await j('POST', '/api/admin/expenses', { date: hari(3), ket: 'Kantong plastik', jumlah: 15000, sumber: 'laci' });
   await j('POST', '/api/admin/capital', { date: hari(25), jenis: 'setor', ket: 'Modal awal (contoh)', nominal: 1500000 });
