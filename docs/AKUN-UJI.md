@@ -46,7 +46,18 @@ Sandi admin demo dibuat khusus untuk demo, jangan sama dengan sandi toko asli. T
    curl -s http://127.0.0.1:3006/api/health   # harus membalas JSON
    ```
    Jangan pakai `ecosystem.config.js` hasil salinan: isinya `kamart-api` port 3005 dan bisa menimpa API toko asli.
-4. **Subdomain API.** Arahkan DNS `api-demo-kamart.scurebot.site` ke VPS, salin blok nginx `api-kamart` menjadi `api-demo-kamart` dengan `proxy_pass http://127.0.0.1:3006`, lalu `sudo certbot --nginx -d api-demo-kamart.scurebot.site`.
+4. **Subdomain API.** Tambah record DNS `A` `api-demo-kamart` → IP VPS. Port 80/443 VPS dipegang container `nginx_proxy` (nginx-proxy + acme-companion), bukan nginx host, jadi buat jembatan socat seperti `kamart-bridge`; sertifikat HTTPS dibuat otomatis:
+   ```bash
+   docker run -d --name kamart-demo-bridge --restart unless-stopped \
+     --network smart-parking_app-network \
+     --add-host host.docker.internal:host-gateway \
+     --expose 3006 \
+     -e VIRTUAL_HOST=api-demo-kamart.scurebot.site \
+     -e VIRTUAL_PORT=3006 \
+     -e LETSENCRYPT_HOST=api-demo-kamart.scurebot.site \
+     alpine/socat tcp-listen:3006,fork,reuseaddr tcp-connect:host.docker.internal:3006
+   curl -s https://api-demo-kamart.scurebot.site/api/health   # tunggu ±1 menit
+   ```
 5. **Subdomain frontend.** Di Vercel (proyek KAmart yang sama) tambahkan domain `demo-kamart.securebot.cloud`.
 6. **Isi data fiktif.**
    ```bash
